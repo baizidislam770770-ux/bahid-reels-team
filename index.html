@@ -813,9 +813,7 @@
     let currentCommentTargetId = null;
     let selectedChatUser = null;
     let chatPollTimer = null;
-
     let signupContactType = 'email';
-    let pendingSignupPayload = null;
 
     const reelsFeed = document.getElementById('reelsFeed');
     const signupPillBtn = document.getElementById('signupPillBtn');
@@ -1021,7 +1019,7 @@
           <button type="button" class="method-btn ${isPhone ? 'active' : ''}" onclick="setSignupContactType('phone')">📱 মোবাইল নাম্বার দিয়ে</button>
         </div>
 
-        <form id="signupRequestCodeForm">
+        <form id="directSignupForm">
           <div class="input-group">
             <label for="regUsername">ইউজারনেম</label>
             <input type="text" id="regUsername" required placeholder="যেমন: bahid_star" />
@@ -1042,13 +1040,13 @@
             <input type="password" id="regPassword" required minlength="6" placeholder="অন্তত ৬ অক্ষর" />
           </div>
 
-          <button type="submit" class="btn-primary">কোড পাঠান ও ভেরিফাই করুন</button>
+          <button type="submit" class="btn-primary">অ্যাকাউন্ট তৈরি করুন</button>
           <button type="button" class="btn-outline" onclick="openAccountSheet('login')">আগে থেকে অ্যাকাউন্ট আছে? লগইন করুন</button>
           <div class="status-note" id="accountNote"></div>
         </form>
       `;
 
-      document.getElementById('signupRequestCodeForm').addEventListener('submit', async (e) => {
+      document.getElementById('directSignupForm').addEventListener('submit', async (e) => {
         e.preventDefault();
         const noteEl = document.getElementById('accountNote');
         const username = document.getElementById('regUsername').value.trim();
@@ -1060,123 +1058,37 @@
           return;
         }
 
-        pendingSignupPayload = {
-          username,
-          contactType: signupContactType,
-          email: signupContactType === 'email' ? contactValue : '',
-          phone: signupContactType === 'phone' ? contactValue : '',
-          password
-        };
-
-        noteEl.textContent = isPhone ? 'মোবাইল নাম্বারে কোড পাঠানো হচ্ছে...' : 'জিমেইলে কোড পাঠানো হচ্ছে...';
+        noteEl.textContent = 'অ্যাকাউন্ট তৈরি হচ্ছে...';
 
         try {
-          const res = await fetch('/api/auth/send-code', {
+          const res = await fetch('/api/auth/signup', {
             method: 'POST',
             headers: { 'Content-Type': 'application/json' },
             body: JSON.stringify({
-              contactType: signupContactType,
-              contactValue
+              username,
+              email: signupContactType === 'email' ? contactValue : '',
+              phone: signupContactType === 'phone' ? contactValue : '',
+              password
             })
           });
           const data = await res.json();
-          if (!res.ok) {
-            noteEl.textContent = data.message || 'কোড পাঠানো যায়নি।';
-            return;
+
+          if (res.ok && data.token && data.user) {
+            saveAuthToken(data.token);
+            activeUser = data.user;
+            refreshAuthHeader();
+            renderFeedList(allVideos);
+            showToast('অ্যাকাউন্ট তৈরি হয়েছে!');
+            renderProfilePanel();
+          } else {
+            noteEl.textContent = data.message || 'অ্যাকাউন্ট তৈরি করা যায়নি।';
           }
-          openOtpVerificationStep(contactValue, signupContactType);
         } catch {
           noteEl.textContent = 'সার্ভারে সংযোগ করা যায়নি।';
         }
       });
 
       openSheet('accountSheet');
-    }
-
-    function openOtpVerificationStep(contactValue, contactType) {
-      document.getElementById('accountSheetTitle').textContent = 'কোড যাচাই করুন';
-      const channelLabel = contactType === 'phone'
-        ? `${escapeHtml(contactValue)} মোবাইল নাম্বারে পাঠানো ৬ ডিজিটের কোডটি নিচে লিখুন।`
-        : `${escapeHtml(contactValue)} জিমেইলে পাঠানো ৬ ডিজিটের কোডটি নিচে লিখুন।`;
-
-      document.getElementById('accountSheetBody').innerHTML = `
-        <div class="account-box">
-          <div>
-            <div class="account-name">ভেরিফিকেশন কোড পাঠানো হয়েছে</div>
-            <div class="account-email">${channelLabel}</div>
-          </div>
-        </div>
-
-        <form id="verifyOtpForm">
-          <div class="input-group">
-            <label for="otpCodeInput">ভেরিফিকেশন কোড</label>
-            <input type="text" id="otpCodeInput" required maxlength="6" placeholder="৬ ডিজিটের কোড লিখুন" />
-          </div>
-          <button type="submit" class="btn-primary">কোড বসিয়ে অ্যাকাউন্ট তৈরি করুন</button>
-          <button type="button" class="btn-outline" onclick="openAccountSheet('signup')">← তথ্য বদলান</button>
-          <div class="status-note" id="otpNote"></div>
-        </form>
-      `;
-
-      document.getElementById('verifyOtpForm').addEventListener('submit', async (e) => {
-        e.preventDefault();
-        const noteEl = document.getElementById('otpNote');
-        const enteredCode = document.getElementById('otpCodeInput').value.trim();
-
-        if (!pendingSignupPayload) {
-          noteEl.textContent = 'আবার সাইন আপ তথ্য দিন।';
-          return;
-        }
-
-        noteEl.textContent = 'কোড যাচাই ও অ্যাকাউন্ট তৈরি হচ্ছে...';
-
-        try {
-          const targetContact = pendingSignupPayload.email || pendingSignupPayload.phone;
-          const verifyRes = await fetch('/api/auth/verify-code', {
-            method: 'POST',
-            headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({
-              contactValue: targetContact,
-              code: enteredCode
-            })
-          });
-          const verifyData = await verifyRes.json();
-
-          if (!verifyRes.ok || !verifyData.verified) {
-            noteEl.textContent = verifyData.message || 'কোডটি সঠিক নয়।';
-            return;
-          }
-
-          const signupBody = {
-            username: pendingSignupPayload.username,
-            email: pendingSignupPayload.email,
-            phone: pendingSignupPayload.phone,
-            password: pendingSignupPayload.password,
-            otpCode: enteredCode
-          };
-
-          const signupRes = await fetch('/api/auth/signup', {
-            method: 'POST',
-            headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify(signupBody)
-          });
-          const signupData = await signupRes.json();
-
-          if (signupRes.ok && signupData.token && signupData.user) {
-            saveAuthToken(signupData.token);
-            activeUser = signupData.user;
-            pendingSignupPayload = null;
-            refreshAuthHeader();
-            renderFeedList(allVideos);
-            showToast('অ্যাকাউন্ট সফলভাবে তৈরি হয়েছে!');
-            renderProfilePanel();
-          } else {
-            noteEl.textContent = signupData.message || 'অ্যাকাউন্ট তৈরি করা যায়নি।';
-          }
-        } catch {
-          noteEl.textContent = 'সার্ভারে সংযোগ করতে সমস্যা হয়েছে।';
-        }
-      });
     }
 
     function renderProfilePanel() {
