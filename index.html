@@ -1,121 +1,346 @@
-const express = require('express');
-const multer = require('multer');
-const path = require('path');
-const fs = require('fs');
-
-const app = express();
-const PORT = process.env.PORT || 3000;
-
-const uploadsDir = path.join(__dirname, 'uploads');
-const dataFile = path.join(__dirname, 'videos.json');
-
-if (!fs.existsSync(uploadsDir)) {
-  fs.mkdirSync(uploadsDir, { recursive: true });
-}
-
-if (!fs.existsSync(dataFile)) {
-  fs.writeFileSync(dataFile, JSON.stringify([]), 'utf8');
-}
-
-function readVideos() {
-  try {
-    return JSON.parse(fs.readFileSync(dataFile, 'utf8'));
-  } catch (err) {
-    return [];
-  }
-}
-
-function saveVideos(videos) {
-  fs.writeFileSync(dataFile, JSON.stringify(videos, null, 2), 'utf8');
-}
-
-const storage = multer.diskStorage({
-  destination: (req, file, cb) => cb(null, uploadsDir),
-  filename: (req, file, cb) => cb(null, Date.now() + path.extname(file.originalname))
-});
-
-const upload = multer({ storage });
-
-app.use(express.json());
-app.use('/uploads', express.static(uploadsDir));
-
-app.get('/', (req, res) => {
-  res.sendFile(path.join(__dirname, 'index.html'));
-});
-
-app.get('/videos', (req, res) => {
-  const videos = readVideos();
-  res.json(videos);
-});
-
-app.post('/upload', upload.single('video'), (req, res) => {
-  if (!req.file) {
-    return res.status(400).json({ status: 'error', message: 'ভিডিও ফাইল পাওয়া যায়নি' });
-  }
-
-  const newVideo = {
-    id: Date.now().toString(),
-    caption: req.body.caption || '',
-    videoUrl: '/uploads/' + req.file.filename,
-    likes: 0,
-    comments: []
-  };
-
-  const videos = readVideos();
-  videos.unshift(newVideo);
-  saveVideos(videos);
-
-  res.json({ status: 'ok', video: newVideo });
-});
-
-app.post('/videos/:id/like', (req, res) => {
-  const videos = readVideos();
-  const video = videos.find(v => v.id === req.params.id);
-  if (!video) {
-    return res.status(404).json({ status: 'error', message: 'ভিডিও পাওয়া যায়নি' });
-  }
-
-  video.likes = (video.likes || 0) + 1;
-  saveVideos(videos);
-  res.json({ status: 'ok', likes: video.likes });
-});
-
-app.post('/videos/:id/comment', (req, res) => {
-  const text = (req.body.text || '').trim();
-  if (!text) {
-    return res.status(400).json({ status: 'error', message: 'কমেন্ট খালি রাখা যাবে না' });
-  }
-
-  const videos = readVideos();
-  const video = videos.find(v => v.id === req.params.id);
-  if (!video) {
-    return res.status(404).json({ status: 'error', message: 'ভিডিও পাওয়া যায়নি' });
-  }
-
-  video.comments = video.comments || [];
-  video.comments.push(text);
-  saveVideos(videos);
-  res.json({ status: 'ok', comments: video.comments });
-});
-
-app.delete('/videos/:id', (req, res) => {
-  const videos = readVideos();
-  const index = videos.findIndex(v => v.id === req.params.id);
-  if (index === -1) {
-    return res.status(404).json({ status: 'error', message: 'ভিডিও পাওয়া যায়নি' });
-  }
-
-  const [removed] = videos.splice(index, 1);
-  saveVideos(videos);
-
-  if (removed && removed.videoUrl) {
-    const filePath = path.join(__dirname, removed.videoUrl.replace(/^\//, ''));
-    if (fs.existsSync(filePath)) {
-      fs.unlinkSync(filePath);
+<!DOCTYPE html>
+<html lang="bn">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>BAHID REELS TEAM</title>
+  <style>
+    * {
+      box-sizing: border-box;
+      margin: 0;
+      padding: 0;
+      font-family: Arial, Helvetica, sans-serif;
     }
-  }
 
-  res.json({ status: 'ok' });
-});
+    body {
+      background: #111318;
+      color: #f4f6fb;
+      padding: 20px;
+    }
 
-app.listen(PORT, () => console.log(`সার্ভার চলছে: http://localhost:${PORT}`));
+    .container {
+      max-width: 720px;
+      margin: 0 auto;
+    }
+
+    header {
+      text-align: center;
+      margin-bottom: 24px;
+      padding: 20px;
+      background: #1b1f2a;
+      border-radius: 12px;
+      border: 1px solid #2c3244;
+    }
+
+    header h1 {
+      font-size: 28px;
+      letter-spacing: 1px;
+      color: #4ea8de;
+    }
+
+    header p {
+      margin-top: 6px;
+      color: #b8c0d4;
+      font-size: 14px;
+    }
+
+    .upload-box {
+      background: #1b1f2a;
+      padding: 20px;
+      border-radius: 12px;
+      border: 1px solid #2c3244;
+      margin-bottom: 24px;
+    }
+
+    .form-group {
+      margin-bottom: 14px;
+    }
+
+    label {
+      display: block;
+      margin-bottom: 6px;
+      font-size: 14px;
+      color: #d5dce9;
+    }
+
+    input[type="text"],
+    input[type="file"] {
+      width: 100%;
+      padding: 10px;
+      border-radius: 8px;
+      border: 1px solid #3a4259;
+      background: #12151d;
+      color: #ffffff;
+    }
+
+    button {
+      padding: 9px 16px;
+      border: none;
+      border-radius: 8px;
+      cursor: pointer;
+      font-weight: bold;
+      background: #4ea8de;
+      color: #0d1117;
+      transition: opacity 0.2s ease;
+    }
+
+    button:hover {
+      opacity: 0.9;
+    }
+
+    .btn-delete {
+      background: #e63946;
+      color: #ffffff;
+    }
+
+    .status-msg {
+      margin-top: 12px;
+      font-size: 14px;
+      color: #90be6d;
+      min-height: 20px;
+    }
+
+    .video-card {
+      background: #1b1f2a;
+      border: 1px solid #2c3244;
+      border-radius: 12px;
+      padding: 16px;
+      margin-bottom: 20px;
+    }
+
+    video {
+      width: 100%;
+      max-height: 460px;
+      border-radius: 8px;
+      background: #000000;
+      margin-bottom: 12px;
+    }
+
+    .caption {
+      font-size: 16px;
+      margin-bottom: 12px;
+      color: #f1f5f9;
+      word-break: break-word;
+    }
+
+    .actions {
+      display: flex;
+      gap: 10px;
+      align-items: center;
+      margin-bottom: 14px;
+      flex-wrap: wrap;
+    }
+
+    .comments-section {
+      border-top: 1px solid #2c3244;
+      padding-top: 12px;
+    }
+
+    .comment-form {
+      display: flex;
+      gap: 8px;
+      margin-bottom: 10px;
+    }
+
+    .comment-form input {
+      flex: 1;
+    }
+
+    .comment-list {
+      list-style: none;
+    }
+
+    .comment-list li {
+      background: #12151d;
+      padding: 8px 12px;
+      border-radius: 6px;
+      margin-bottom: 6px;
+      font-size: 14px;
+      color: #dce3f0;
+    }
+
+    .empty-msg {
+      text-align: center;
+      color: #9aa4bc;
+      padding: 24px;
+      background: #1b1f2a;
+      border-radius: 12px;
+      border: 1px solid #2c3244;
+    }
+  </style>
+</head>
+<body>
+  <div class="container">
+    <header>
+      <h1>BAHID REELS TEAM</h1>
+      <p>ভিডিও আপলোড, লাইক, কমেন্ট ও ম্যানেজ করার প্ল্যাটফর্ম</p>
+    </header>
+
+    <section class="upload-box">
+      <form id="uploadForm">
+        <div class="form-group">
+          <label for="captionInput">ক্যাপশন</label>
+          <input type="text" id="captionInput" name="caption" placeholder="ভিডিওর ক্যাপশন লিখুন..." />
+        </div>
+
+        <div class="form-group">
+          <label for="videoInput">ভিডিও ফাইল নির্বাচন করুন</label>
+          <input type="file" id="videoInput" name="video" accept="video/*" required />
+        </div>
+
+        <button type="submit" id="uploadBtn">আপলোড করুন</button>
+        <div class="status-msg" id="statusMsg"></div>
+      </form>
+    </section>
+
+    <section id="videosContainer"></section>
+  </div>
+
+  <script>
+    const uploadForm = document.getElementById('uploadForm');
+    const captionInput = document.getElementById('captionInput');
+    const videoInput = document.getElementById('videoInput');
+    const uploadBtn = document.getElementById('uploadBtn');
+    const statusMsg = document.getElementById('statusMsg');
+    const videosContainer = document.getElementById('videosContainer');
+
+    async function loadVideos() {
+      try {
+        const res = await fetch('/videos');
+        const videos = await res.json();
+        renderVideos(Array.isArray(videos) ? videos : []);
+      } catch (err) {
+        videosContainer.innerHTML = '<div class="empty-msg">ভিডিও তালিকা লোড করা যায়নি।</div>';
+      }
+    }
+
+    function renderVideos(videos) {
+      if (!videos.length) {
+        videosContainer.innerHTML = '<div class="empty-msg">এখনো কোনো ভিডিও আপলোড করা হয়নি।</div>';
+        return;
+      }
+
+      videosContainer.innerHTML = videos.map(video => {
+        const commentsHtml = (video.comments || [])
+          .map(c => `<li>${escapeHtml(c)}</li>`)
+          .join('');
+
+        return `
+          <div class="video-card" data-id="${escapeHtml(video.id)}">
+            <video src="${escapeHtml(video.videoUrl)}" controls playsinline></video>
+            <div class="caption">${escapeHtml(video.caption || 'ক্যাপশন নেই')}</div>
+
+            <div class="actions">
+              <button type="button" onclick="likeVideo('${escapeHtml(video.id)}')">
+                লাইক (${video.likes || 0})
+              </button>
+              <button type="button" class="btn-delete" onclick="deleteVideo('${escapeHtml(video.id)}')">
+                ডিলিট
+              </button>
+            </div>
+
+            <div class="comments-section">
+              <form class="comment-form" onsubmit="addComment(event, '${escapeHtml(video.id)}')">
+                <input type="text" placeholder="একটি কমেন্ট লিখুন..." required />
+                <button type="submit">কমেন্ট</button>
+              </form>
+              <ul class="comment-list">${commentsHtml}</ul>
+            </div>
+          </div>
+        `;
+      }).join('');
+    }
+
+    uploadForm.addEventListener('submit', async (e) => {
+      e.preventDefault();
+      if (!videoInput.files.length) return;
+
+      const formData = new FormData();
+      formData.append('caption', captionInput.value.trim());
+      formData.append('video', videoInput.files[0]);
+
+      uploadBtn.disabled = true;
+      statusMsg.textContent = 'ভিডিও আপলোড হচ্ছে...';
+
+      try {
+        const res = await fetch('/upload', {
+          method: 'POST',
+          body: formData
+        });
+        const data = await res.json();
+
+        if (res.ok && data.status === 'ok') {
+          statusMsg.textContent = 'ভিডিও সফলভাবে আপলোড হয়েছে!';
+          captionInput.value = '';
+          videoInput.value = '';
+          await loadVideos();
+        } else {
+          statusMsg.textContent = data.message || 'আপলোড ব্যর্থ হয়েছে।';
+        }
+      } catch (err) {
+        statusMsg.textContent = 'সার্ভারে সংযোগ করতে সমস্যা হয়েছে।';
+      } finally {
+        uploadBtn.disabled = false;
+      }
+    });
+
+    async function likeVideo(id) {
+      try {
+        const res = await fetch(`/videos/${encodeURIComponent(id)}/like`, {
+          method: 'POST'
+        });
+        if (res.ok) {
+          await loadVideos();
+        }
+      } catch (err) {
+        console.error(err);
+      }
+    }
+
+    async function addComment(e, id) {
+      e.preventDefault();
+      const input = e.target.querySelector('input');
+      const text = input.value.trim();
+      if (!text) return;
+
+      try {
+        const res = await fetch(`/videos/${encodeURIComponent(id)}/comment`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ text })
+        });
+        if (res.ok) {
+          input.value = '';
+          await loadVideos();
+        }
+      } catch (err) {
+        console.error(err);
+      }
+    }
+
+    async function deleteVideo(id) {
+      try {
+        const res = await fetch(`/videos/${encodeURIComponent(id)}`, {
+          method: 'DELETE'
+        });
+        if (res.ok) {
+          await loadVideos();
+        }
+      } catch (err) {
+        console.error(err);
+      }
+    }
+
+    function escapeHtml(str) {
+      return String(str)
+        .replace(/&/g, '&amp;')
+        .replace(/</g, '&lt;')
+        .replace(/>/g, '&gt;')
+        .replace(/"/g, '&quot;')
+        .replace(/'/g, '&#39;');
+    }
+
+    loadVideos();
+  </script>
+</body>
+</html>
