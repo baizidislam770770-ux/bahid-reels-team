@@ -1,190 +1,472 @@
 const express = require('express');
 const mongoose = require('mongoose');
-const bcrypt = require('bcryptjs');
 const jwt = require('jsonwebtoken');
-const path = require('path');
+const multer = require('multer');
+const crypto = require('crypto');
+const cloudinary = require('cloudinary').v2;
 
 const app = express();
 const PORT = process.env.PORT || 3000;
-const JWT_SECRET = process.env.JWT_SECRET || 'bahid_reels_secret_key_change_in_render';
+const JWT_SECRET = process.env.JWT_SECRET || 'change_this_secret_key';
 
 app.use(express.json());
-app.use(express.urlencoded({ extended: true }));
-app.use(express.static(path.join(__dirname)));
+app.use(express.static('public'));
 
-// MongoDB Connection
+// Cloudinary configuration
+cloudinary.config({
+  cloud_name: process.env.CLOUDINARY_CLOUD_NAME,
+  api_key: process.env.CLOUDINARY_API_KEY,
+  api_secret: process.env.CLOUDINARY_API_SECRET
+});
+
+// MongoDB connection
 if (process.env.MONGODB_URI) {
   mongoose
     .connect(process.env.MONGODB_URI)
     .then(() => console.log('MongoDB connected'))
     .catch((err) => console.error('MongoDB connection error:', err));
-} else {
-  console.warn('MONGODB_URI is not set in environment variables');
 }
 
-// User Schema & Model
+// Schemas & Models
 const userSchema = new mongoose.Schema(
   {
-    username: {
-      type: String,
-      required: true,
-      unique: true,
-      trim: true,
-      minlength: 3,
-      maxlength: 30,
-    },
-    email: {
-      type: String,
-      required: true,
-      unique: true,
-      trim: true,
-      lowercase: true,
-    },
-    password: {
-      type: String,
-      required: true,
-      minlength: 6,
-    },
-    avatar: {
-      type: String,
-      default: '',
-    },
-    bio: {
-      type: String,
-      default: '',
-      maxlength: 150,
-    },
+    username: { type: String, required: true, unique: true, trim: true },
+    email: { type: String, default: '', trim: true, lowercase: true },
+    phone: { type: String, default: '', trim: true },
+    password: { type: String, required: true },
+    avatarUrl: { type: String, default: '' }
   },
   { timestamps: true }
 );
 
-const User = mongoose.model('User', userSchema);
+const videoSchema = new mongoose.Schema(
+  {
+    author: { type: String, required: true },
+    username: { type: String, required: true },
+    caption: { type: String, default: '' },
+    videoUrl: { type: String, required: true },
+    publicId: { type: String, default: '' },
+    likes: { type: Number, default: 0 },
+    comments: { type: [String], default: [] }
+  },
+  { timestamps: true }
+);
 
-// Auth Middleware
+const messageSchema = new mongoose.Schema(
+  {
+    senderId: { type: String, required: true },
+    receiverId: { type: String, required: true },
+    text: { type: String, required: true }
+  },
+  { timestamps: true }
+);
+
+const User = mongoose.models.User || mongoose.model('User', userSchema);
+const Video = mongoose.models.Video || mongoose.model('Video', videoSchema);
+const Message = mongoose.models.Message || mongoose.model('Message', messageSchema);
+
+// Multer memory storage for video upload
+const upload = multer({
+  storage: multer.memoryStorage(),
+  limits: { fileSize: 100 * 1024 * 1024 } // 100 MB
+});
+
+// Temporary OTP store (5 minutes expiry)
+const pendingVerifications = new Map();
+
+async function sendVerificationCode({ contactType, contactValue, code }) {
+  if (contactType === 'email') {
+    // এখানে আপনার ইমেইল সার্ভিস (যেমন nodemailer বা ইমেইল API) দিয়ে contactValue-তে কোড পাঠানোর কোড যুক্ত করুন
+    console.log(`Verification code for email ${contactValue}: ${code}`);
+    return { delivered: true };
+  }
+
+  if (contactType === 'phone') {
+    // এখানে আপনার SMS গেটওয়ে API দিয়ে contactValue-তে কোড পাঠানোর কোড যুক্ত করুন
+    console.log(`Verification code for phone ${contactValue}: ${code}`);
+    return { delivered: true };
+  }
+
+  return { delivered: false };
+}
+
+// Auth middleware
 function verifyToken(req, res, next) {
   const authHeader = req.headers.authorization || '';
-  const token = authHeader.startsWith('Bearer ') ? authHeader.slice(7) : null;
+  const token = authHeader.startsWith('Bearer ') ? authHeader.slice(7) : '';
 
   if (!token) {
-    return res.status(401).json({ message: 'লগইন করা প্রয়োজন' });
+    return res.status(401).json({ message: 'লগইন টোকেন পাওয়া যায়নি।' });
   }
 
   try {
     const decoded = jwt.verify(token, JWT_SECRET);
-    req.userId = decoded.userId;
+    req.user = decoded;
     next();
-  } catch (err) {
-    return res.status(401).json({ message: 'টোকেন মেয়াদোত্তীর্ণ বা সঠিক নয়' });
+  } catch {
+    return res.status(401).json({ message: 'টোকেনটি সঠিক নয় বা মেয়াদ শেষ হয়েছে।' });
   }
 }
 
-// Sign Up Route
+// 1. Send code to email or phone
+app.post('/api/auth/send-code', async (req, res) => {
+  try {
+    const contactType = req.body.contactType === 'phone' ? 'phone' : 'email';
+    const contactValue = String(req.body.contactValue || '').trim();
+
+    if (!contactValue) {
+      return res.status(400).json({ message: 'জিমেইল বা ফোন নাম্বার দিন।' });
+    }
+
+    const code = String(crypto.randomInt(100000, 999999));
+    const expiresAt = Date.now() + 5 * 60 * 1000;
+
+    pendingVerifications.set(contactValue.toLowerCase(), {
+      contactType,
+      code,
+      expiresAt
+    });
+
+    const delivery = await sendVerificationCode({ contactType, contactValue, code });
+    if (!delivery.delivered) {
+      return res.status(500).json({ message: 'কোড পাঠানো যায়নি।' });
+    }
+
+    return res.json({
+      status: 'ok',
+      message: 'ভেরিফিকেশন কোড পাঠানো হয়েছে।'
+    });
+  } catch (err) {
+    console.error(err);
+    return res.status(500).json({ message: 'কোড পাঠাতে সমস্যা হয়েছে।' });
+  }
+});
+
+// 2. Verify code endpoint
+app.post('/api/auth/verify-code', (req, res) => {
+  const contactValue = String(req.body.contactValue || '').trim().toLowerCase();
+  const code = String(req.body.code || '').trim();
+
+  const record = pendingVerifications.get(contactValue);
+  if (!record) {
+    return res.status(400).json({ message: 'আগে কোড পাঠান।' });
+  }
+
+  if (Date.now() > record.expiresAt) {
+    pendingVerifications.delete(contactValue);
+    return res.status(400).json({ message: 'কোডের মেয়াদ শেষ হয়ে গেছে।' });
+  }
+
+  if (record.code !== code) {
+    return res.status(400).json({ message: 'কোডটি সঠিক নয়।' });
+  }
+
+  return res.json({
+    status: 'ok',
+    verified: true,
+    message: 'কোড যাচাই সফল হয়েছে।'
+  });
+});
+
+// 3. Signup after code check
 app.post('/api/auth/signup', async (req, res) => {
   try {
-    const { username, email, password } = req.body;
+    const username = String(req.body.username || '').trim();
+    const email = String(req.body.email || '').trim().toLowerCase();
+    const phone = String(req.body.phone || '').trim();
+    const password = String(req.body.password || '');
+    const otpCode = String(req.body.otpCode || '').trim();
 
-    if (!username || !email || !password) {
-      return res.status(400).json({ message: 'ইউজারনেম, ইমেইল এবং পাসওয়ার্ড দিন' });
+    if (!username || !password || (!email && !phone)) {
+      return res.status(400).json({ message: 'প্রয়োজনীয় তথ্য পূরণ করুন।' });
     }
 
-    if (password.length < 6) {
-      return res.status(400).json({ message: 'পাসওয়ার্ড অন্তত ৬ অক্ষরের হতে হবে' });
+    const contactKey = (phone || email).toLowerCase();
+    const record = pendingVerifications.get(contactKey);
+
+    if (record) {
+      if (Date.now() > record.expiresAt) {
+        pendingVerifications.delete(contactKey);
+        return res.status(400).json({ message: 'কোডের মেয়াদ শেষ হয়ে গেছে।' });
+      }
+      if (!otpCode || record.code !== otpCode) {
+        return res.status(400).json({ message: 'সঠিক ভেরিফিকেশন কোড দিন।' });
+      }
+      pendingVerifications.delete(contactKey);
     }
 
-    const existingUser = await User.findOne({
-      $or: [{ email: email.toLowerCase().trim() }, { username: username.trim() }],
-    });
-
+    const existingUser = await User.findOne({ username });
     if (existingUser) {
-      return res.status(409).json({ message: 'এই ইমেইল বা ইউজারনেম দিয়ে ইতিমধ্যে অ্যাকাউন্ট আছে' });
+      return res.status(409).json({ message: 'এই ইউজারনেমটি ইতিমধ্যে ব্যবহৃত হয়েছে।' });
     }
 
-    const hashedPassword = await bcrypt.hash(password, 10);
-
-    const newUser = await User.create({
-      username: username.trim(),
-      email: email.toLowerCase().trim(),
-      password: hashedPassword,
+    const created = await User.create({
+      username,
+      email,
+      phone,
+      password
     });
 
-    const token = jwt.sign({ userId: newUser._id }, JWT_SECRET, { expiresIn: '7d' });
+    const token = jwt.sign(
+      { id: String(created._id), username: created.username },
+      JWT_SECRET,
+      { expiresIn: '7d' }
+    );
 
     return res.status(201).json({
-      message: 'অ্যাকাউন্ট সফলভাবে তৈরি হয়েছে',
+      status: 'ok',
+      message: 'অ্যাকাউন্ট তৈরি হয়েছে!',
       token,
       user: {
-        id: newUser._id,
-        username: newUser.username,
-        email: newUser.email,
-        avatar: newUser.avatar,
-        bio: newUser.bio,
-      },
+        id: String(created._id),
+        username: created.username,
+        email: created.email,
+        phone: created.phone,
+        avatarUrl: created.avatarUrl
+      }
     });
   } catch (err) {
-    console.error('Signup error:', err);
-    return res.status(500).json({ message: 'সাইন আপ করার সময় সমস্যা হয়েছে' });
+    console.error(err);
+    return res.status(500).json({ message: 'সাইন আপ করতে সমস্যা হয়েছে।' });
   }
 });
 
-// Log In Route
+// 4. Login
 app.post('/api/auth/login', async (req, res) => {
   try {
-    const { emailOrUsername, password } = req.body;
+    const identifier = String(req.body.emailOrUsername || '').trim();
+    const password = String(req.body.password || '');
 
-    if (!emailOrUsername || !password) {
-      return res.status(400).json({ message: 'ইমেইল/ইউজারনেম এবং পাসওয়ার্ড দিন' });
-    }
-
-    const queryValue = emailOrUsername.trim();
     const user = await User.findOne({
-      $or: [{ email: queryValue.toLowerCase() }, { username: queryValue }],
+      $or: [
+        { username: identifier },
+        { email: identifier.toLowerCase() },
+        { phone: identifier }
+      ]
     });
 
-    if (!user) {
-      return res.status(401).json({ message: 'ইমেইল/ইউজারনেম বা পাসওয়ার্ড সঠিক নয়' });
+    if (!user || user.password !== password) {
+      return res.status(401).json({ message: 'তথ্য বা পাসওয়ার্ড সঠিক নয়।' });
     }
 
-    const isMatch = await bcrypt.compare(password, user.password);
-    if (!isMatch) {
-      return res.status(401).json({ message: 'ইমেইল/ইউজারনেম বা পাসওয়ার্ড সঠিক নয়' });
-    }
+    const token = jwt.sign(
+      { id: String(user._id), username: user.username },
+      JWT_SECRET,
+      { expiresIn: '7d' }
+    );
 
-    const token = jwt.sign({ userId: user._id }, JWT_SECRET, { expiresIn: '7d' });
-
-    return res.status(200).json({
-      message: 'লগইন সফল হয়েছে',
+    return res.json({
+      status: 'ok',
+      message: 'লগইন সফল হয়েছে!',
       token,
       user: {
-        id: user._id,
+        id: String(user._id),
         username: user.username,
         email: user.email,
-        avatar: user.avatar,
-        bio: user.bio,
-      },
+        phone: user.phone,
+        avatarUrl: user.avatarUrl
+      }
     });
   } catch (err) {
-    console.error('Login error:', err);
-    return res.status(500).json({ message: 'লগইন করার সময় সমস্যা হয়েছে' });
+    console.error(err);
+    return res.status(500).json({ message: 'লগইন করতে সমস্যা হয়েছে।' });
   }
 });
 
-// Current User Profile Route
+// 5. Current user
 app.get('/api/auth/me', verifyToken, async (req, res) => {
   try {
-    const user = await User.findById(req.userId).select('-password');
+    const user = await User.findById(req.user.id).select('-password');
     if (!user) {
-      return res.status(404).json({ message: 'ইউজার পাওয়া যায়নি' });
+      return res.status(404).json({ message: 'ইউজার পাওয়া যায়নি।' });
     }
-    return res.status(200).json({ user });
+    return res.json({ user });
   } catch (err) {
-    console.error('Profile fetch error:', err);
-    return res.status(500).json({ message: 'প্রোফাইল তথ্য আনতে সমস্যা হয়েছে' });
+    console.error(err);
+    return res.status(500).json({ message: 'তথ্য আনতে সমস্যা হয়েছে।' });
   }
 });
 
-// Serve index.html
-app.get('/', (req, res) => {
-  res.sendFile(path.join(__dirname, 'index.html'));
+// 6. Videos feed
+app.get('/videos', async (req, res) => {
+  try {
+    const docs = await Video.find().sort({ createdAt: -1 });
+    const formatted = docs.map((d) => ({
+      id: String(d._id),
+      author: d.author,
+      username: d.username,
+      caption: d.caption,
+      videoUrl: d.videoUrl,
+      likes: d.likes,
+      comments: d.comments
+    }));
+    return res.json(formatted);
+  } catch (err) {
+    console.error(err);
+    return res.status(500).json({ message: 'ভিডিও লোড করা যায়নি।' });
+  }
+});
+
+// 7. Upload video to Cloudinary + save metadata in MongoDB
+app.post('/upload', verifyToken, upload.single('video'), async (req, res) => {
+  try {
+    if (!req.file) {
+      return res.status(400).json({ message: 'ভিডিও ফাইল পাওয়া যায়নি।' });
+    }
+
+    const uploadResult = await new Promise((resolve, reject) => {
+      const stream = cloudinary.uploader.upload_stream(
+        { resource_type: 'video', folder: 'bahid_reels' },
+        (error, result) => {
+          if (error) reject(error);
+          else resolve(result);
+        }
+      );
+      stream.end(req.file.buffer);
+    });
+
+    const authorName = req.user.username || 'bahid_reels';
+    const created = await Video.create({
+      author: authorName,
+      username: authorName,
+      caption: String(req.body.caption || '').trim(),
+      videoUrl: uploadResult.secure_url,
+      publicId: uploadResult.public_id || ''
+    });
+
+    return res.status(201).json({
+      status: 'ok',
+      video: {
+        id: String(created._id),
+        author: created.author,
+        username: created.username,
+        caption: created.caption,
+        videoUrl: created.videoUrl,
+        likes: created.likes,
+        comments: created.comments
+      }
+    });
+  } catch (err) {
+    console.error(err);
+    return res.status(500).json({ message: 'ভিডিও আপলোড করা যায়নি।' });
+  }
+});
+
+// 8. Like video
+app.post('/videos/:id/like', async (req, res) => {
+  try {
+    const action = req.body.action === 'unlike' ? -1 : 1;
+    const updated = await Video.findByIdAndUpdate(
+      req.params.id,
+      { $inc: { likes: action } },
+      { new: true }
+    );
+    if (!updated) {
+      return res.status(404).json({ message: 'ভিডিও পাওয়া যায়নি।' });
+    }
+    if (updated.likes < 0) {
+      updated.likes = 0;
+      await updated.save();
+    }
+    return res.json({ status: 'ok', likes: updated.likes });
+  } catch (err) {
+    console.error(err);
+    return res.status(500).json({ message: 'লাইক আপডেট করা যায়নি।' });
+  }
+});
+
+// 9. Comment on video
+app.post('/videos/:id/comment', async (req, res) => {
+  try {
+    const text = String(req.body.text || '').trim();
+    if (!text) {
+      return res.status(400).json({ message: 'কমেন্ট লিখুন।' });
+    }
+    const updated = await Video.findByIdAndUpdate(
+      req.params.id,
+      { $push: { comments: text } },
+      { new: true }
+    );
+    if (!updated) {
+      return res.status(404).json({ message: 'ভিডিও পাওয়া যায়নি।' });
+    }
+    return res.json({ status: 'ok', comments: updated.comments });
+  } catch (err) {
+    console.error(err);
+    return res.status(500).json({ message: 'কমেন্ট যোগ করা যায়নি।' });
+  }
+});
+
+// 10. Delete video
+app.delete('/videos/:id', verifyToken, async (req, res) => {
+  try {
+    const doc = await Video.findById(req.params.id);
+    if (!doc) {
+      return res.status(404).json({ message: 'ভিডিও পাওয়া যায়নি।' });
+    }
+    if (doc.publicId) {
+      await cloudinary.uploader.destroy(doc.publicId, { resource_type: 'video' }).catch(() => {});
+    }
+    await Video.findByIdAndDelete(req.params.id);
+    return res.json({ status: 'ok', message: 'ভিডিও মুছে ফেলা হয়েছে।' });
+  } catch (err) {
+    console.error(err);
+    return res.status(500).json({ message: 'ভিডিও মুছতে সমস্যা হয়েছে।' });
+  }
+});
+
+// 11. Users list for chat
+app.get('/api/users', verifyToken, async (req, res) => {
+  try {
+    const users = await User.find({ _id: { $ne: req.user.id } }).select('_id username avatarUrl');
+    return res.json({ users });
+  } catch (err) {
+    console.error(err);
+    return res.status(500).json({ message: 'ইউজার তালিকা আনা যায়নি।' });
+  }
+});
+
+// 12. Send message
+app.post('/api/messages', verifyToken, async (req, res) => {
+  try {
+    const receiverId = String(req.body.receiverId || '').trim();
+    const text = String(req.body.text || '').trim();
+
+    if (!receiverId || !text) {
+      return res.status(400).json({ message: 'প্রাপক ও মেসেজ দিন।' });
+    }
+
+    const msg = await Message.create({
+      senderId: String(req.user.id),
+      receiverId,
+      text
+    });
+
+    return res.status(201).json({ status: 'ok', message: msg });
+  } catch (err) {
+    console.error(err);
+    return res.status(500).json({ message: 'মেসেজ পাঠানো যায়নি।' });
+  }
+});
+
+// 13. Get conversation messages
+app.get('/api/messages/:otherUserId', verifyToken, async (req, res) => {
+  try {
+    const myId = String(req.user.id);
+    const otherId = String(req.params.otherUserId);
+
+    const messages = await Message.find({
+      $or: [
+        { senderId: myId, receiverId: otherId },
+        { senderId: otherId, receiverId: myId }
+      ]
+    }).sort({ createdAt: 1 });
+
+    return res.json({ messages });
+  } catch (err) {
+    console.error(err);
+    return res.status(500).json({ message: 'মেসেজ লোড করা যায়নি।' });
+  }
 });
 
 app.listen(PORT, () => {
