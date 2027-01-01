@@ -81,11 +81,16 @@
       font-weight: bold;
       background: #4ea8de;
       color: #0d1117;
-      transition: opacity 0.2s ease;
+      transition: opacity 0.2s ease, background 0.2s ease;
     }
 
     button:hover {
       opacity: 0.9;
+    }
+
+    .btn-liked {
+      background: #2ecc71;
+      color: #0b130e;
     }
 
     .btn-delete {
@@ -204,6 +209,24 @@
     const statusMsg = document.getElementById('statusMsg');
     const videosContainer = document.getElementById('videosContainer');
 
+    function getLikedIds() {
+      try {
+        return JSON.parse(localStorage.getItem('bahid_liked_videos') || '[]');
+      } catch (err) {
+        return [];
+      }
+    }
+
+    function setLikedId(id, isLiked) {
+      const list = new Set(getLikedIds().map(String));
+      if (isLiked) {
+        list.add(String(id));
+      } else {
+        list.delete(String(id));
+      }
+      localStorage.setItem('bahid_liked_videos', JSON.stringify([...list]));
+    }
+
     async function loadVideos() {
       try {
         const res = await fetch('/videos');
@@ -220,7 +243,10 @@
         return;
       }
 
+      const likedIds = new Set(getLikedIds().map(String));
+
       videosContainer.innerHTML = videos.map(video => {
+        const isLiked = likedIds.has(String(video.id));
         const commentsHtml = (video.comments || [])
           .map(c => `<li>${escapeHtml(c)}</li>`)
           .join('');
@@ -231,8 +257,12 @@
             <div class="caption">${escapeHtml(video.caption || 'ক্যাপশন নেই')}</div>
 
             <div class="actions">
-              <button type="button" onclick="likeVideo('${escapeHtml(video.id)}')">
-                লাইক (${video.likes || 0})
+              <button
+                type="button"
+                class="${isLiked ? 'btn-liked' : ''}"
+                onclick="toggleLike('${escapeHtml(video.id)}')"
+              >
+                ${isLiked ? 'লাইক দেওয়া হয়েছে' : 'লাইক'} (${video.likes || 0})
               </button>
               <button type="button" class="btn-delete" onclick="deleteVideo('${escapeHtml(video.id)}')">
                 ডিলিট
@@ -284,12 +314,19 @@
       }
     });
 
-    async function likeVideo(id) {
+    async function toggleLike(id) {
+      const likedIds = new Set(getLikedIds().map(String));
+      const alreadyLiked = likedIds.has(String(id));
+      const action = alreadyLiked ? 'unlike' : 'like';
+
       try {
         const res = await fetch(`/videos/${encodeURIComponent(id)}/like`, {
-          method: 'POST'
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ action })
         });
         if (res.ok) {
+          setLikedId(id, !alreadyLiked);
           await loadVideos();
         }
       } catch (err) {
@@ -324,6 +361,7 @@
           method: 'DELETE'
         });
         if (res.ok) {
+          setLikedId(id, false);
           await loadVideos();
         }
       } catch (err) {
