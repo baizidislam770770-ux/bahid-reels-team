@@ -68,7 +68,7 @@ const Message = mongoose.models.Message || mongoose.model('Message', messageSche
 // Multer memory storage for video upload
 const upload = multer({
   storage: multer.memoryStorage(),
-  limits: { fileSize: 100 * 1024 * 1024 } // 100 MB
+  limits: { fileSize: 100 * 1024 * 1024 }
 });
 
 // Temporary OTP store (5 minutes expiry)
@@ -76,7 +76,7 @@ const pendingVerifications = new Map();
 
 async function sendVerificationCode({ contactType, contactValue, code }) {
   if (contactType === 'email') {
-    // এখানে আপনার ইমেইল সার্ভিস (যেমন nodemailer বা ইমেইল API) যুক্ত করুন
+    // এখানে আপনার ইমেইল সার্ভিস যুক্ত করুন
     console.log(`Verification code for email ${contactValue}: ${code}`);
     return { delivered: true };
   }
@@ -90,7 +90,6 @@ async function sendVerificationCode({ contactType, contactValue, code }) {
   return { delivered: false };
 }
 
-// Auth middleware
 function verifyToken(req, res, next) {
   const authHeader = req.headers.authorization || '';
   const token = authHeader.startsWith('Bearer ') ? authHeader.slice(7) : '';
