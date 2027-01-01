@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
-  <title>BAHID REELS TEAM</title>
+  <title>BAHID REELS</title>
   <style>
     * {
       box-sizing: border-box;
@@ -33,18 +33,17 @@
       flex-direction: column;
     }
 
-    /* Top Header */
     .top-header {
       position: absolute;
       top: 0;
       left: 0;
       right: 0;
       z-index: 25;
-      padding: 14px 14px 18px;
+      padding: 14px 12px 18px;
       display: flex;
       align-items: center;
       justify-content: space-between;
-      gap: 8px;
+      gap: 6px;
       background: linear-gradient(to bottom, rgba(0, 0, 0, 0.78), rgba(0, 0, 0, 0));
       pointer-events: none;
     }
@@ -57,17 +56,14 @@
       font-size: 12.5px;
       font-weight: 800;
       letter-spacing: 0.4px;
-      color: rgba(255, 255, 255, 0.92);
-      max-width: 92px;
+      color: rgba(255, 255, 255, 0.94);
       white-space: nowrap;
-      overflow: hidden;
-      text-overflow: ellipsis;
     }
 
     .feed-tabs {
       display: flex;
       align-items: center;
-      gap: 16px;
+      gap: 14px;
     }
 
     .feed-tab {
@@ -75,10 +71,11 @@
       background: none;
       border: none;
       color: rgba(255, 255, 255, 0.68);
-      font-size: 15px;
+      font-size: 14px;
       font-weight: 700;
       padding-bottom: 6px;
       cursor: pointer;
+      white-space: nowrap;
     }
 
     .feed-tab.active {
@@ -106,9 +103,9 @@
       background: rgba(255, 255, 255, 0.16);
       border: 1px solid rgba(255, 255, 255, 0.22);
       color: #ffffff;
-      padding: 6px 10px;
+      padding: 6px 9px;
       border-radius: 999px;
-      font-size: 11.5px;
+      font-size: 11px;
       font-weight: 700;
       cursor: pointer;
       white-space: nowrap;
@@ -118,9 +115,9 @@
       background: #fe2c55;
       border: none;
       color: #ffffff;
-      padding: 6px 11px;
+      padding: 6px 10px;
       border-radius: 999px;
-      font-size: 11.5px;
+      font-size: 11px;
       font-weight: 700;
       cursor: pointer;
       white-space: nowrap;
@@ -130,7 +127,6 @@
       display: none;
     }
 
-    /* Vertical Reels Feed */
     .reels-feed {
       flex: 1;
       height: 100%;
@@ -195,7 +191,6 @@
       display: flex;
     }
 
-    /* Right Action Rail */
     .right-actions {
       position: absolute;
       right: 12px;
@@ -204,22 +199,21 @@
       display: flex;
       flex-direction: column;
       align-items: center;
-      gap: 15px;
+      gap: 14px;
     }
 
     .creator-avatar {
-      width: 46px;
-      height: 46px;
+      width: 44px;
+      height: 44px;
       border-radius: 50%;
       border: 2px solid #ffffff;
       background: linear-gradient(135deg, #fe2c55, #25f4ee);
       color: #000000;
       font-weight: 900;
-      font-size: 16px;
+      font-size: 15px;
       display: flex;
       align-items: center;
       justify-content: center;
-      margin-bottom: 2px;
       overflow: hidden;
     }
 
@@ -241,9 +235,9 @@
       height: 44px;
       border-radius: 50%;
       border: none;
-      background: rgba(0, 0, 0, 0.36);
+      background: rgba(0, 0, 0, 0.45);
       color: #ffffff;
-      font-size: 22px;
+      font-size: 21px;
       display: flex;
       align-items: center;
       justify-content: center;
@@ -257,12 +251,13 @@
 
     .action-btn.liked {
       color: #fe2c55;
+      background: rgba(254, 44, 85, 0.2);
     }
 
     .action-btn.delete-btn {
-      width: 38px;
-      height: 38px;
-      font-size: 14px;
+      width: 36px;
+      height: 36px;
+      font-size: 13px;
       background: rgba(230, 57, 70, 0.78);
     }
 
@@ -273,7 +268,6 @@
       text-shadow: 0 1px 4px rgba(0, 0, 0, 0.9);
     }
 
-    /* Bottom Left Info */
     .reel-meta {
       position: absolute;
       left: 14px;
@@ -304,7 +298,6 @@
       color: rgba(255, 255, 255, 0.85);
     }
 
-    /* Empty Feed */
     .empty-feed {
       height: 100dvh;
       display: flex;
@@ -317,7 +310,6 @@
       color: #a1a1aa;
     }
 
-    /* Bottom Nav */
     .bottom-nav {
       position: absolute;
       bottom: 0;
@@ -370,7 +362,6 @@
       box-shadow: -3px 0 0 #25f4ee, 3px 0 0 #fe2c55;
     }
 
-    /* Sheets / Modals */
     .sheet-backdrop {
       position: fixed;
       inset: 0;
@@ -585,18 +576,6 @@
       word-break: break-word;
     }
 
-    /* WhatsApp-style Chat List & Thread */
-    .wa-search-box {
-      width: 100%;
-      padding: 9px 14px;
-      border-radius: 20px;
-      border: none;
-      background: #202c33;
-      color: #ffffff;
-      font-size: 13.5px;
-      margin-bottom: 10px;
-    }
-
     .user-list {
       display: flex;
       flex-direction: column;
@@ -613,10 +592,6 @@
       cursor: pointer;
     }
 
-    .user-row:hover {
-      background: rgba(255, 255, 255, 0.04);
-    }
-
     .wa-avatar {
       width: 44px;
       height: 44px;
@@ -630,12 +605,6 @@
       justify-content: center;
       flex-shrink: 0;
       overflow: hidden;
-    }
-
-    .wa-avatar img {
-      width: 100%;
-      height: 100%;
-      object-fit: cover;
     }
 
     .wa-chat-shell {
@@ -821,11 +790,11 @@
     </div>
   </div>
 
-  <!-- WhatsApp-style Chat Sheet -->
+  <!-- Chat Sheet -->
   <div class="sheet-backdrop" id="chatSheet">
     <div class="sheet-panel">
       <div class="sheet-head">
-        <div class="sheet-title" id="chatSheetTitle">WhatsApp চ্যাট</div>
+        <div class="sheet-title" id="chatSheetTitle">চ্যাট</div>
         <button type="button" class="sheet-close" onclick="closeChatSheet()">✕</button>
       </div>
       <div id="chatSheetBody"></div>
@@ -845,9 +814,8 @@
     let selectedChatUser = null;
     let chatPollTimer = null;
 
-    let signupContactType = 'email'; // 'email' | 'phone'
+    let signupContactType = 'email';
     let pendingSignupPayload = null;
-    let generatedOtpCode = '';
 
     const reelsFeed = document.getElementById('reelsFeed');
     const signupPillBtn = document.getElementById('signupPillBtn');
@@ -860,7 +828,7 @@
       clearTimeout(showToast._timer);
       showToast._timer = setTimeout(() => {
         toastBanner.classList.remove('show');
-      }, 2400);
+      }, 2500);
     }
 
     function getAuthToken() {
@@ -996,8 +964,8 @@
         document.getElementById('accountSheetBody').innerHTML = `
           <form id="loginForm">
             <div class="input-group">
-              <label for="loginIdInput">জিমেইল, ফোন নাম্বার বা ইউজারনেম</label>
-              <input type="text" id="loginIdInput" required placeholder="ইমেইল, ফোন বা ইউজারনেম লিখুন" />
+              <label for="loginIdInput">জিমেইল, মোবাইল নাম্বার বা ইউজারনেম</label>
+              <input type="text" id="loginIdInput" required placeholder="ইমেইল, মোবাইল বা ইউজারনেম লিখুন" />
             </div>
             <div class="input-group">
               <label for="loginPassInput">পাসওয়ার্ড</label>
@@ -1044,14 +1012,13 @@
         return;
       }
 
-      // Default mode: 'signup' first
       document.getElementById('accountSheetTitle').textContent = 'নতুন অ্যাকাউন্ট (সাইন আপ)';
       const isPhone = signupContactType === 'phone';
 
       document.getElementById('accountSheetBody').innerHTML = `
         <div class="method-switch">
           <button type="button" class="method-btn ${!isPhone ? 'active' : ''}" onclick="setSignupContactType('email')">✉ জিমেইল দিয়ে</button>
-          <button type="button" class="method-btn ${isPhone ? 'active' : ''}" onclick="setSignupContactType('phone')">📱 ফোন নাম্বার দিয়ে</button>
+          <button type="button" class="method-btn ${isPhone ? 'active' : ''}" onclick="setSignupContactType('phone')">📱 মোবাইল নাম্বার দিয়ে</button>
         </div>
 
         <form id="signupRequestCodeForm">
@@ -1061,12 +1028,12 @@
           </div>
 
           <div class="input-group">
-            <label for="regContactInput">${isPhone ? 'ফোন নাম্বার' : 'জিমেইল ঠিকানা'}</label>
+            <label for="regContactInput">${isPhone ? 'মোবাইল নাম্বার' : 'জিমেইল ঠিকানা'}</label>
             <input
               type="${isPhone ? 'tel' : 'email'}"
               id="regContactInput"
               required
-              placeholder="${isPhone ? 'যেমন: 017XXXXXXXX' : 'যেমন: name@gmail.com'}"
+              placeholder="${isPhone ? 'মোবাইল নাম্বার লিখুন' : 'জিমেইল ঠিকানা লিখুন'}"
             />
           </div>
 
@@ -1101,39 +1068,42 @@
           password
         };
 
-        generatedOtpCode = String(Math.floor(100000 + Math.random() * 900000));
-        noteEl.textContent = 'ভেরিফিকেশন কোড পাঠানো হচ্ছে...';
+        noteEl.textContent = isPhone ? 'মোবাইল নাম্বারে কোড পাঠানো হচ্ছে...' : 'জিমেইলে কোড পাঠানো হচ্ছে...';
 
         try {
-          await fetch('/api/auth/send-code', {
+          const res = await fetch('/api/auth/send-code', {
             method: 'POST',
             headers: { 'Content-Type': 'application/json' },
             body: JSON.stringify({
               contactType: signupContactType,
-              contactValue,
-              code: generatedOtpCode
+              contactValue
             })
           });
+          const data = await res.json();
+          if (!res.ok) {
+            noteEl.textContent = data.message || 'কোড পাঠানো যায়নি।';
+            return;
+          }
+          openOtpVerificationStep(contactValue, signupContactType);
         } catch {
-          // ব্যাকএন্ডে রাউট না থাকলেও লোকাল কোড দিয়ে ভেরিফাই করা যাবে
+          noteEl.textContent = 'সার্ভারে সংযোগ করা যায়নি।';
         }
-
-        openOtpVerificationStep(contactValue);
       });
 
       openSheet('accountSheet');
     }
 
-    function openOtpVerificationStep(contactValue) {
+    function openOtpVerificationStep(contactValue, contactType) {
       document.getElementById('accountSheetTitle').textContent = 'কোড যাচাই করুন';
+      const channelLabel = contactType === 'phone'
+        ? `${escapeHtml(contactValue)} মোবাইল নাম্বারে পাঠানো ৬ ডিজিটের কোডটি নিচে লিখুন।`
+        : `${escapeHtml(contactValue)} জিমেইলে পাঠানো ৬ ডিজিটের কোডটি নিচে লিখুন।`;
+
       document.getElementById('accountSheetBody').innerHTML = `
         <div class="account-box">
           <div>
-            <div class="account-name">কোড পাঠানো হয়েছে</div>
-            <div class="account-email">${escapeHtml(contactValue)}-এ পাঠানো ৬ ডিজিটের কোডটি নিচে লিখুন।</div>
-            <div class="account-email" style="color:#4ade80; margin-top:6px;">
-              ডেমো যাচাই কোড: <strong>${escapeHtml(generatedOtpCode)}</strong>
-            </div>
+            <div class="account-name">ভেরিফিকেশন কোড পাঠানো হয়েছে</div>
+            <div class="account-email">${channelLabel}</div>
           </div>
         </div>
 
@@ -1158,56 +1128,54 @@
           return;
         }
 
-        if (enteredCode !== generatedOtpCode) {
-          noteEl.textContent = 'কোডটি সঠিক নয়। আবার চেষ্টা করুন।';
-          return;
-        }
-
-        noteEl.textContent = 'অ্যাকাউন্ট তৈরি হচ্ছে...';
-
-        const signupBody = {
-          username: pendingSignupPayload.username,
-          email: pendingSignupPayload.email || `${pendingSignupPayload.phone || 'user'}@bahidreels.local`,
-          phone: pendingSignupPayload.phone,
-          password: pendingSignupPayload.password,
-          otpCode: enteredCode
-        };
+        noteEl.textContent = 'কোড যাচাই ও অ্যাকাউন্ট তৈরি হচ্ছে...';
 
         try {
-          const res = await fetch('/api/auth/signup', {
+          const targetContact = pendingSignupPayload.email || pendingSignupPayload.phone;
+          const verifyRes = await fetch('/api/auth/verify-code', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({
+              contactValue: targetContact,
+              code: enteredCode
+            })
+          });
+          const verifyData = await verifyRes.json();
+
+          if (!verifyRes.ok || !verifyData.verified) {
+            noteEl.textContent = verifyData.message || 'কোডটি সঠিক নয়।';
+            return;
+          }
+
+          const signupBody = {
+            username: pendingSignupPayload.username,
+            email: pendingSignupPayload.email,
+            phone: pendingSignupPayload.phone,
+            password: pendingSignupPayload.password,
+            otpCode: enteredCode
+          };
+
+          const signupRes = await fetch('/api/auth/signup', {
             method: 'POST',
             headers: { 'Content-Type': 'application/json' },
             body: JSON.stringify(signupBody)
           });
-          const data = await res.json();
+          const signupData = await signupRes.json();
 
-          if (res.ok && data.token && data.user) {
-            saveAuthToken(data.token);
-            activeUser = data.user;
-          } else if (res.ok && data.user) {
-            activeUser = data.user;
+          if (signupRes.ok && signupData.token && signupData.user) {
+            saveAuthToken(signupData.token);
+            activeUser = signupData.user;
+            pendingSignupPayload = null;
+            refreshAuthHeader();
+            renderFeedList(allVideos);
+            showToast('অ্যাকাউন্ট সফলভাবে তৈরি হয়েছে!');
+            renderProfilePanel();
           } else {
-            // ব্যাকএন্ড রেসপন্স না মিললে যাচাইকৃত সেশন ইউজার সেট করা হচ্ছে
-            activeUser = {
-              username: pendingSignupPayload.username,
-              email: pendingSignupPayload.email,
-              phone: pendingSignupPayload.phone
-            };
+            noteEl.textContent = signupData.message || 'অ্যাকাউন্ট তৈরি করা যায়নি।';
           }
         } catch {
-          activeUser = {
-            username: pendingSignupPayload.username,
-            email: pendingSignupPayload.email,
-            phone: pendingSignupPayload.phone
-          };
+          noteEl.textContent = 'সার্ভারে সংযোগ করতে সমস্যা হয়েছে।';
         }
-
-        pendingSignupPayload = null;
-        generatedOtpCode = '';
-        refreshAuthHeader();
-        renderFeedList(allVideos);
-        showToast('অ্যাকাউন্ট সফলভাবে তৈরি হয়েছে!');
-        renderProfilePanel();
       });
     }
 
@@ -1241,7 +1209,7 @@
         </div>
 
         <button type="button" class="btn-primary" onclick="closeSheet('accountSheet'); openUploadSheet();">+ নতুন রিল পোস্ট করুন</button>
-        <button type="button" class="btn-outline" onclick="closeSheet('accountSheet'); openChatSheet();">💬 WhatsApp চ্যাট</button>
+        <button type="button" class="btn-outline" onclick="closeSheet('accountSheet'); openChatSheet();">💬 চ্যাট</button>
         <button type="button" class="btn-outline" onclick="signOutUser()">লগ আউট</button>
         <div class="status-note" id="profilePicNote"></div>
       `;
@@ -1251,13 +1219,21 @@
         if (!file) return;
 
         const reader = new FileReader();
-        reader.onload = () => {
+        reader.onload = async () => {
           const dataUrl = String(reader.result || '');
           saveAvatarDataUrl(dataUrl);
           document.getElementById('profilePicPreview').innerHTML = `<img src="${dataUrl}" alt="Profile Pic" />`;
           document.getElementById('profilePicNote').textContent = 'প্রোফাইল পিকচার সেভ হয়েছে!';
           renderFeedList(allVideos);
           showToast('প্রোফাইল পিকচার আপডেট হয়েছে');
+
+          try {
+            await fetch('/api/auth/avatar', {
+              method: 'POST',
+              headers: buildHeaders({ 'Content-Type': 'application/json' }),
+              body: JSON.stringify({ avatarUrl: dataUrl })
+            });
+          } catch {}
         };
         reader.readAsDataURL(file);
       });
@@ -1271,11 +1247,10 @@
       openAccountSheet('signup');
     }
 
-    /* WhatsApp-style Chat Functions */
     async function openChatSheet() {
       stopChatPolling();
       selectedChatUser = null;
-      document.getElementById('chatSheetTitle').textContent = 'WhatsApp চ্যাট';
+      document.getElementById('chatSheetTitle').textContent = 'চ্যাট';
       const body = document.getElementById('chatSheetBody');
 
       if (!activeUser) {
@@ -1301,7 +1276,7 @@
         allChatUsers = Array.isArray(data.users) ? data.users : [];
         renderChatContactList(allChatUsers);
       } catch {
-        body.innerHTML = '<div class="status-note">চ্যাট ব্যবহারকারীর তালিকা এখনো সার্ভার থেকে পাওয়া যায়নি।</div>';
+        body.innerHTML = '<div class="status-note">চ্যাট ব্যবহারকারীর তালিকা লোড করা যায়নি।</div>';
       }
     }
 
@@ -1314,7 +1289,6 @@
       }
 
       body.innerHTML = `
-        <input type="text" class="wa-search-box" id="waUserSearch" placeholder="ইউজার খুঁজুন..." oninput="filterChatUsers(this.value)" />
         <div class="user-list" id="waUserList">
           ${users.map((u) => {
             const initial = String(u.username || 'U').charAt(0).toUpperCase();
@@ -1333,38 +1307,6 @@
       `;
     }
 
-    function filterChatUsers(query) {
-      const q = String(query || '').trim().toLowerCase();
-      const filtered = q
-        ? allChatUsers.filter((u) => String(u.username || '').toLowerCase().includes(q))
-        : allChatUsers;
-
-      const listEl = document.getElementById('waUserList');
-      if (!listEl) return;
-
-      listEl.innerHTML = filtered.length
-        ? filtered.map((u) => {
-            const initial = String(u.username || 'U').charAt(0).toUpperCase();
-            return `
-              <div class="user-row" onclick="startConversation('${escapeHtml(u._id)}', '${escapeHtml(u.username)}')">
-                <div class="wa-avatar">${escapeHtml(initial)}</div>
-                <div style="flex:1; min-width:0;">
-                  <div style="font-weight:700; font-size:14.5px; color:#e9edef;">@${escapeHtml(u.username)}</div>
-                  <div style="font-size:12px; color:#8696a0;">মেসেজ পাঠাতে ট্যাপ করুন</div>
-                </div>
-                <span style="color:#00a884; font-weight:700; font-size:12.5px;">চ্যাট</span>
-              </div>
-            `;
-          }).join('')
-        : '<div style="text-align:center; color:#8696a0; font-size:13px; padding:16px;">কোনো ইউজার পাওয়া যায়নি।</div>';
-    }
-
-    function triggerCallNotice(type) {
-      const targetName = selectedChatUser ? `@${selectedChatUser.username}` : 'ইউজার';
-      const modeLabel = type === 'video' ? 'ভিডিও কল' : 'অডিও কল';
-      showToast(`${targetName}-এর সাথে ${modeLabel} চালু করতে WebRTC + Socket.io সেটআপ প্রয়োজন`);
-    }
-
     async function startConversation(otherUserId, otherUsername) {
       stopChatPolling();
       selectedChatUser = { id: String(otherUserId), username: String(otherUsername) };
@@ -1376,8 +1318,8 @@
           <div class="wa-chat-header">
             <button type="button" class="wa-call-btn" onclick="openChatSheet()">← তালিকা</button>
             <div class="wa-call-actions">
-              <button type="button" class="wa-call-btn" onclick="triggerCallNotice('audio')">📞 কল</button>
-              <button type="button" class="wa-call-btn" onclick="triggerCallNotice('video')">📹 ভিডিও</button>
+              <button type="button" class="wa-call-btn" onclick="showToast('অডিও/ভিডিও কল WebRTC + Socket.io সেটআপের ওপর নির্ভরশীল')">📞 কল</button>
+              <button type="button" class="wa-call-btn" onclick="showToast('অডিও/ভিডিও কল WebRTC + Socket.io সেটআপের ওপর নির্ভরশীল')">📹 ভিডিও</button>
             </div>
           </div>
           <div class="chat-messages" id="chatMessagesList">মেসেজ লোড হচ্ছে...</div>
@@ -1487,14 +1429,14 @@
     }
 
     function renderFeedList(list) {
-      const displayList = feedMode === 'following' && activeUser
+      const displayList = (feedMode === 'following' && activeUser)
         ? list.filter((v) => (v.author || v.username) === activeUser.username)
         : list;
 
       if (!displayList.length) {
         reelsFeed.innerHTML = `
           <div class="empty-feed">
-            <div>${feedMode === 'following' ? 'এই ট্যাবে এখনো কোনো ভিডিও নেই।' : 'এখনো কোনো ভিডিও পোস্ট করা হয়নি।'}</div>
+            <div>এখনো কোনো ভিডিও পোস্ট করা হয়নি।</div>
             <button type="button" class="btn-primary" style="max-width:220px;" onclick="openUploadSheet()">+ প্রথম রিল পোস্ট করুন</button>
           </div>
         `;
