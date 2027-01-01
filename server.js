@@ -3,7 +3,6 @@ const path = require('path');
 const mongoose = require('mongoose');
 const jwt = require('jsonwebtoken');
 const multer = require('multer');
-const crypto = require('crypto');
 const cloudinary = require('cloudinary').v2;
 
 const app = express();
@@ -68,60 +67,6 @@ const upload = multer({
   limits: { fileSize: 100 * 1024 * 1024 }
 });
 
-const pendingVerifications = new Map();
-
-// ১. ইউজারের জিমেইলে কোড পাঠানোর ফাংশন
-async function sendEmailOtp(email, code) {
-  if (!process.env.EMAIL_API_URL || !process.env.EMAIL_API_KEY) {
-    console.warn('EMAIL_API_URL বা EMAIL_API_KEY সেট করা নেই।');
-    return { delivered: false, reason: 'ইমেইল সার্ভিস কনফিগার করা নেই।' };
-  }
-
-  const res = await fetch(process.env.EMAIL_API_URL, {
-    method: 'POST',
-    headers: {
-      'Content-Type': 'application/json',
-      Authorization: `Bearer ${process.env.EMAIL_API_KEY}`
-    },
-    body: JSON.stringify({
-      to: email,
-      subject: 'BAHID REELS Verification Code',
-      text: `আপনার ভেরিফিকেশন কোড: ${code} (৫ মিনিট পর্যন্ত কার্যকর)`
-    })
-  });
-
-  return { delivered: res.ok, reason: res.ok ? '' : 'ইমেইল পাঠানো যায়নি।' };
-}
-
-// ২. ইউজারের মোবাইল নাম্বারে SMS কোড পাঠানোর ফাংশন
-async function sendSmsOtp(phone, code) {
-  if (!process.env.SMS_API_URL || !process.env.SMS_API_KEY) {
-    console.warn('SMS_API_URL বা SMS_API_KEY সেট করা নেই।');
-    return { delivered: false, reason: 'SMS সার্ভিস কনফিগার করা নেই।' };
-  }
-
-  const res = await fetch(process.env.SMS_API_URL, {
-    method: 'POST',
-    headers: {
-      'Content-Type': 'application/json',
-      Authorization: `Bearer ${process.env.SMS_API_KEY}`
-    },
-    body: JSON.stringify({
-      to: phone,
-      message: `BAHID REELS ভেরিফিকেশন কোড: ${code}`
-    })
-  });
-
-  return { delivered: res.ok, reason: res.ok ? '' : 'SMS পাঠানো যায়নি।' };
-}
-
-async function sendVerificationCode({ contactType, contactValue, code }) {
-  if (contactType === 'phone') {
-    return sendSmsOtp(contactValue, code);
-  }
-  return sendEmailOtp(contactValue, code);
-}
-
 function verifyToken(req, res, next) {
   const authHeader = req.headers.authorization || '';
   const token = authHeader.startsWith('Bearer ') ? authHeader.slice(7) : '';
@@ -143,100 +88,17 @@ app.get('/', (req, res) => {
   res.sendFile(path.join(__dirname, 'index.html'));
 });
 
-// কোড পাঠানো
-app.post('/api/auth/send-code', async (req, res) => {
-  try {
-    const contactType = req.body.contactType === 'phone' ? 'phone' : 'email';
-    const contactValue = String(req.body.contactValue || '').trim();
-
-    if (!contactValue) {
-      return res.status(400).json({ message: 'জিমেইল বা মোবাইল নাম্বার দিন।' });
-    }
-
-    const code = String(crypto.randomInt(100000, 999999));
-    const expiresAt = Date.now() + 5 * 60 * 1000;
-
-    const delivery = await sendVerificationCode({ contactType, contactValue, code });
-    if (!delivery.delivered) {
-      return res.status(503).json({
-        message: delivery.reason || 'কোড পাঠানোর সার্ভিস এখনো চালু করা হয়নি।'
-      });
-    }
-
-    pendingVerifications.set(contactValue.toLowerCase(), {
-      contactType,
-      code,
-      expiresAt
-    });
-
-    return res.json({
-      status: 'ok',
-      message: contactType === 'phone'
-        ? 'আপনার মোবাইল নাম্বারে ভেরিফিকেশন কোড পাঠানো হয়েছে।'
-        : 'আপনার জিমেইলে ভেরিফিকেশন কোড পাঠানো হয়েছে।'
-    });
-  } catch (err) {
-    console.error(err);
-    return res.status(500).json({ message: 'কোড পাঠাতে সমস্যা হয়েছে।' });
-  }
-});
-
-// কোড যাচাই
-app.post('/api/auth/verify-code', (req, res) => {
-  const contactValue = String(req.body.contactValue || '').trim().toLowerCase();
-  const code = String(req.body.code || '').trim();
-
-  const record = pendingVerifications.get(contactValue);
-  if (!record) {
-    return res.status(400).json({ message: 'আগে কোড পাঠান।' });
-  }
-
-  if (Date.now() > record.expiresAt) {
-    pendingVerifications.delete(contactValue);
-    return res.status(400).json({ message: 'কোডের মেয়াদ শেষ হয়ে গেছে।' });
-  }
-
-  if (record.code !== code) {
-    return res.status(400).json({ message: 'কোডটি সঠিক নয়।' });
-  }
-
-  return res.json({
-    status: 'ok',
-    verified: true,
-    message: 'কোড যাচাই সফল হয়েছে।'
-  });
-});
-
-// সাইন আপ
+// সরাসরি সাইন আপ (জিমেইল বা মোবাইল নাম্বার দিয়ে)
 app.post('/api/auth/signup', async (req, res) => {
   try {
     const username = String(req.body.username || '').trim();
     const email = String(req.body.email || '').trim().toLowerCase();
     const phone = String(req.body.phone || '').trim();
     const password = String(req.body.password || '');
-    const otpCode = String(req.body.otpCode || '').trim();
 
     if (!username || !password || (!email && !phone)) {
-      return res.status(400).json({ message: 'প্রয়োজনীয় তথ্য পূরণ করুন।' });
+      return res.status(400).json({ message: 'ইউজারনেম, জিমেইল বা মোবাইল নাম্বার এবং পাসওয়ার্ড দিন।' });
     }
-
-    const contactKey = (phone || email).toLowerCase();
-    const record = pendingVerifications.get(contactKey);
-
-    if (!record) {
-      return res.status(400).json({ message: 'আগে ভেরিফিকেশন কোড পাঠান ও যাচাই করুন।' });
-    }
-
-    if (Date.now() > record.expiresAt) {
-      pendingVerifications.delete(contactKey);
-      return res.status(400).json({ message: 'কোডের মেয়াদ শেষ হয়ে গেছে।' });
-    }
-
-    if (!otpCode || record.code !== otpCode) {
-      return res.status(400).json({ message: 'সঠিক ভেরিফিকেশন কোড দিন।' });
-    }
-
-    pendingVerifications.delete(contactKey);
 
     const existingUser = await User.findOne({ username });
     if (existingUser) {
