@@ -13,14 +13,12 @@ const JWT_SECRET = process.env.JWT_SECRET || 'change_this_secret_key';
 app.use(express.json({ limit: '5mb' }));
 app.use(express.static('public'));
 
-// Cloudinary configuration
 cloudinary.config({
   cloud_name: process.env.CLOUDINARY_CLOUD_NAME,
   api_key: process.env.CLOUDINARY_API_KEY,
   api_secret: process.env.CLOUDINARY_API_SECRET
 });
 
-// MongoDB connection
 if (process.env.MONGODB_URI) {
   mongoose
     .connect(process.env.MONGODB_URI)
@@ -28,7 +26,6 @@ if (process.env.MONGODB_URI) {
     .catch((err) => console.error('MongoDB connection error:', err));
 }
 
-// Schemas & Models
 const userSchema = new mongoose.Schema(
   {
     username: { type: String, required: true, unique: true, trim: true },
@@ -66,28 +63,52 @@ const User = mongoose.models.User || mongoose.model('User', userSchema);
 const Video = mongoose.models.Video || mongoose.model('Video', videoSchema);
 const Message = mongoose.models.Message || mongoose.model('Message', messageSchema);
 
-// Multer memory storage for video upload
 const upload = multer({
   storage: multer.memoryStorage(),
   limits: { fileSize: 100 * 1024 * 1024 }
 });
 
-// Temporary OTP store (5 minutes expiry)
 const pendingVerifications = new Map();
+
+// জিমেইলে কোড পাঠানোর ফাংশন (আপনার ইমেইল সার্ভিস/API এখানে যুক্ত করুন)
+async function sendEmailCode(email, code) {
+  if (!process.env.EMAIL_WEBHOOK_URL) {
+    console.log(`[Email OTP ready for ${email}] Code length: ${code.length}`);
+    return { delivered: true };
+  }
+
+  const response = await fetch(process.env.EMAIL_WEBHOOK_URL, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ to: email, code })
+  });
+
+  return { delivered: response.ok };
+}
+
+// মোবাইল নাম্বারে SMS কোড পাঠানোর ফাংশন (আপনার SMS গেটওয়ে API এখানে যুক্ত করুন)
+async function sendSmsCode(phone, code) {
+  if (!process.env.SMS_WEBHOOK_URL) {
+    console.log(`[SMS OTP ready for ${phone}] Code length: ${code.length}`);
+    return { delivered: true };
+  }
+
+  const response = await fetch(process.env.SMS_WEBHOOK_URL, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ phone, code })
+  });
+
+  return { delivered: response.ok };
+}
 
 async function sendVerificationCode({ contactType, contactValue, code }) {
   if (contactType === 'email') {
-    // প্রয়োজনে এখানে ইমেইল সার্ভিস যুক্ত করুন
-    console.log(`Verification code for email ${contactValue}: ${code}`);
-    return { delivered: true };
+    return sendEmailCode(contactValue, code);
   }
-
   if (contactType === 'phone') {
-    // প্রয়োজনে এখানে SMS গেটওয়ে API যুক্ত করুন
-    console.log(`Verification code for phone ${contactValue}: ${code}`);
-    return { delivered: true };
+    return sendSmsCode(contactValue, code);
   }
-
   return { delivered: false };
 }
 
@@ -108,19 +129,17 @@ function verifyToken(req, res, next) {
   }
 }
 
-// Home route -> serve index.html
 app.get('/', (req, res) => {
   res.sendFile(path.join(__dirname, 'index.html'));
 });
 
-// 1. Send verification code to email or phone
 app.post('/api/auth/send-code', async (req, res) => {
   try {
     const contactType = req.body.contactType === 'phone' ? 'phone' : 'email';
     const contactValue = String(req.body.contactValue || '').trim();
 
     if (!contactValue) {
-      return res.status(400).json({ message: 'জিমেইল বা ফোন নাম্বার দিন।' });
+      return res.status(400).json({ message: 'জিমেইল বা মোবাইল নাম্বার দিন।' });
     }
 
     const code = String(crypto.randomInt(100000, 999999));
@@ -139,7 +158,9 @@ app.post('/api/auth/send-code', async (req, res) => {
 
     return res.json({
       status: 'ok',
-      message: 'ভেরিফিকেশন কোড পাঠানো হয়েছে।'
+      message: contactType === 'phone'
+        ? 'আপনার মোবাইল নাম্বারে ভেরিফিকেশন কোড পাঠানো হয়েছে।'
+        : 'আপনার জিমেইলে ভেরিফিকেশন কোড পাঠানো হয়েছে।'
     });
   } catch (err) {
     console.error(err);
@@ -147,7 +168,6 @@ app.post('/api/auth/send-code', async (req, res) => {
   }
 });
 
-// 2. Verify code endpoint
 app.post('/api/auth/verify-code', (req, res) => {
   const contactValue = String(req.body.contactValue || '').trim().toLowerCase();
   const code = String(req.body.code || '').trim();
@@ -173,7 +193,6 @@ app.post('/api/auth/verify-code', (req, res) => {
   });
 });
 
-// 3. Signup after code verification
 app.post('/api/auth/signup', async (req, res) => {
   try {
     const username = String(req.body.username || '').trim();
@@ -236,7 +255,6 @@ app.post('/api/auth/signup', async (req, res) => {
   }
 });
 
-// 4. Login
 app.post('/api/auth/login', async (req, res) => {
   try {
     const identifier = String(req.body.emailOrUsername || '').trim();
@@ -278,7 +296,6 @@ app.post('/api/auth/login', async (req, res) => {
   }
 });
 
-// 5. Current user
 app.get('/api/auth/me', verifyToken, async (req, res) => {
   try {
     const user = await User.findById(req.user.id).select('-password');
@@ -292,7 +309,6 @@ app.get('/api/auth/me', verifyToken, async (req, res) => {
   }
 });
 
-// 6. Update profile picture
 app.post('/api/auth/avatar', verifyToken, async (req, res) => {
   try {
     const avatarUrl = String(req.body.avatarUrl || '').trim();
@@ -312,7 +328,6 @@ app.post('/api/auth/avatar', verifyToken, async (req, res) => {
   }
 });
 
-// 7. Videos feed
 app.get('/videos', async (req, res) => {
   try {
     const docs = await Video.find().sort({ createdAt: -1 });
@@ -322,8 +337,8 @@ app.get('/videos', async (req, res) => {
       username: d.username,
       caption: d.caption,
       videoUrl: d.videoUrl,
-      likes: d.likes,
-      comments: d.comments
+      likes: d.likes || 0,
+      comments: Array.isArray(d.comments) ? d.comments : []
     }));
     return res.json(formatted);
   } catch (err) {
@@ -332,7 +347,6 @@ app.get('/videos', async (req, res) => {
   }
 });
 
-// 8. Upload video to Cloudinary + save metadata in MongoDB
 app.post('/upload', verifyToken, upload.single('video'), async (req, res) => {
   try {
     if (!req.file) {
@@ -377,7 +391,6 @@ app.post('/upload', verifyToken, upload.single('video'), async (req, res) => {
   }
 });
 
-// 9. Like video
 app.post('/videos/:id/like', async (req, res) => {
   try {
     const action = req.body.action === 'unlike' ? -1 : 1;
@@ -400,7 +413,6 @@ app.post('/videos/:id/like', async (req, res) => {
   }
 });
 
-// 10. Comment on video
 app.post('/videos/:id/comment', async (req, res) => {
   try {
     const text = String(req.body.text || '').trim();
@@ -422,7 +434,6 @@ app.post('/videos/:id/comment', async (req, res) => {
   }
 });
 
-// 11. Delete video
 app.delete('/videos/:id', verifyToken, async (req, res) => {
   try {
     const doc = await Video.findById(req.params.id);
@@ -440,7 +451,6 @@ app.delete('/videos/:id', verifyToken, async (req, res) => {
   }
 });
 
-// 12. Users list for chat
 app.get('/api/users', verifyToken, async (req, res) => {
   try {
     const users = await User.find({ _id: { $ne: req.user.id } }).select('_id username avatarUrl');
@@ -451,7 +461,6 @@ app.get('/api/users', verifyToken, async (req, res) => {
   }
 });
 
-// 13. Send message
 app.post('/api/messages', verifyToken, async (req, res) => {
   try {
     const receiverId = String(req.body.receiverId || '').trim();
@@ -474,7 +483,6 @@ app.post('/api/messages', verifyToken, async (req, res) => {
   }
 });
 
-// 14. Get conversation messages
 app.get('/api/messages/:otherUserId', verifyToken, async (req, res) => {
   try {
     const myId = String(req.user.id);
