@@ -9,7 +9,7 @@ const app = express();
 const PORT = process.env.PORT || 3000;
 const JWT_SECRET = process.env.JWT_SECRET || 'change_this_secret_key';
 
-app.use(express.json());
+app.use(express.json({ limit: '5mb' }));
 app.use(express.static('public'));
 
 // Cloudinary configuration
@@ -76,13 +76,13 @@ const pendingVerifications = new Map();
 
 async function sendVerificationCode({ contactType, contactValue, code }) {
   if (contactType === 'email') {
-    // এখানে আপনার ইমেইল সার্ভিস (যেমন nodemailer বা ইমেইল API) দিয়ে contactValue-তে কোড পাঠানোর কোড যুক্ত করুন
+    // এখানে আপনার ইমেইল সার্ভিস (যেমন nodemailer বা ইমেইল API) যুক্ত করুন
     console.log(`Verification code for email ${contactValue}: ${code}`);
     return { delivered: true };
   }
 
   if (contactType === 'phone') {
-    // এখানে আপনার SMS গেটওয়ে API দিয়ে contactValue-তে কোড পাঠানোর কোড যুক্ত করুন
+    // এখানে আপনার SMS গেটওয়ে API যুক্ত করুন
     console.log(`Verification code for phone ${contactValue}: ${code}`);
     return { delivered: true };
   }
@@ -108,7 +108,7 @@ function verifyToken(req, res, next) {
   }
 }
 
-// 1. Send code to email or phone
+// 1. Send verification code to email or phone
 app.post('/api/auth/send-code', async (req, res) => {
   try {
     const contactType = req.body.contactType === 'phone' ? 'phone' : 'email';
@@ -168,7 +168,7 @@ app.post('/api/auth/verify-code', (req, res) => {
   });
 });
 
-// 3. Signup after code check
+// 3. Signup after code verification
 app.post('/api/auth/signup', async (req, res) => {
   try {
     const username = String(req.body.username || '').trim();
@@ -287,7 +287,27 @@ app.get('/api/auth/me', verifyToken, async (req, res) => {
   }
 });
 
-// 6. Videos feed
+// 6. Update profile picture
+app.post('/api/auth/avatar', verifyToken, async (req, res) => {
+  try {
+    const avatarUrl = String(req.body.avatarUrl || '').trim();
+    const updated = await User.findByIdAndUpdate(
+      req.user.id,
+      { avatarUrl },
+      { new: true }
+    ).select('-password');
+
+    if (!updated) {
+      return res.status(404).json({ message: 'ইউজার পাওয়া যায়নি।' });
+    }
+    return res.json({ status: 'ok', user: updated });
+  } catch (err) {
+    console.error(err);
+    return res.status(500).json({ message: 'প্রোফাইল ছবি আপডেট করা যায়নি।' });
+  }
+});
+
+// 7. Videos feed
 app.get('/videos', async (req, res) => {
   try {
     const docs = await Video.find().sort({ createdAt: -1 });
@@ -307,7 +327,7 @@ app.get('/videos', async (req, res) => {
   }
 });
 
-// 7. Upload video to Cloudinary + save metadata in MongoDB
+// 8. Upload video to Cloudinary + save metadata in MongoDB
 app.post('/upload', verifyToken, upload.single('video'), async (req, res) => {
   try {
     if (!req.file) {
@@ -352,7 +372,7 @@ app.post('/upload', verifyToken, upload.single('video'), async (req, res) => {
   }
 });
 
-// 8. Like video
+// 9. Like video
 app.post('/videos/:id/like', async (req, res) => {
   try {
     const action = req.body.action === 'unlike' ? -1 : 1;
@@ -375,7 +395,7 @@ app.post('/videos/:id/like', async (req, res) => {
   }
 });
 
-// 9. Comment on video
+// 10. Comment on video
 app.post('/videos/:id/comment', async (req, res) => {
   try {
     const text = String(req.body.text || '').trim();
@@ -397,7 +417,7 @@ app.post('/videos/:id/comment', async (req, res) => {
   }
 });
 
-// 10. Delete video
+// 11. Delete video
 app.delete('/videos/:id', verifyToken, async (req, res) => {
   try {
     const doc = await Video.findById(req.params.id);
@@ -415,7 +435,7 @@ app.delete('/videos/:id', verifyToken, async (req, res) => {
   }
 });
 
-// 11. Users list for chat
+// 12. Users list for chat
 app.get('/api/users', verifyToken, async (req, res) => {
   try {
     const users = await User.find({ _id: { $ne: req.user.id } }).select('_id username avatarUrl');
@@ -426,7 +446,7 @@ app.get('/api/users', verifyToken, async (req, res) => {
   }
 });
 
-// 12. Send message
+// 13. Send message
 app.post('/api/messages', verifyToken, async (req, res) => {
   try {
     const receiverId = String(req.body.receiverId || '').trim();
@@ -449,7 +469,7 @@ app.post('/api/messages', verifyToken, async (req, res) => {
   }
 });
 
-// 13. Get conversation messages
+// 14. Get conversation messages
 app.get('/api/messages/:otherUserId', verifyToken, async (req, res) => {
   try {
     const myId = String(req.user.id);
