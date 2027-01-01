@@ -39,18 +39,15 @@ const upload = multer({ storage });
 app.use(express.json());
 app.use('/uploads', express.static(uploadsDir));
 
-// মূল লিংকে গেলে index.html দেখাবে
 app.get('/', (req, res) => {
   res.sendFile(path.join(__dirname, 'index.html'));
 });
 
-// সব ভিডিওর তালিকা পাওয়ার API
 app.get('/videos', (req, res) => {
   const videos = readVideos();
   res.json(videos);
 });
 
-// ভিডিও আপলোড করার API
 app.post('/upload', upload.single('video'), (req, res) => {
   if (!req.file) {
     return res.status(400).json({ status: 'error', message: 'ভিডিও ফাইল পাওয়া যায়নি' });
@@ -71,7 +68,6 @@ app.post('/upload', upload.single('video'), (req, res) => {
   res.json({ status: 'ok', video: newVideo });
 });
 
-// লাইক বাড়ানোর API
 app.post('/videos/:id/like', (req, res) => {
   const videos = readVideos();
   const video = videos.find(v => v.id === req.params.id);
@@ -84,7 +80,6 @@ app.post('/videos/:id/like', (req, res) => {
   res.json({ status: 'ok', likes: video.likes });
 });
 
-// কমেন্ট যুক্ত করার API
 app.post('/videos/:id/comment', (req, res) => {
   const text = (req.body.text || '').trim();
   if (!text) {
@@ -103,7 +98,6 @@ app.post('/videos/:id/comment', (req, res) => {
   res.json({ status: 'ok', comments: video.comments });
 });
 
-// ভিডিও মোছার API
 app.delete('/videos/:id', (req, res) => {
   const videos = readVideos();
   const index = videos.findIndex(v => v.id === req.params.id);
