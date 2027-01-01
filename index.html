@@ -720,8 +720,9 @@
           <input type="text" id="captionInput" name="caption" placeholder="ক্যাপশন লিখুন..." />
         </div>
         <div class="input-group">
-          <label for="videoInput">ভিডিও ফাইল নির্বাচন করুন</label>
+          <label for="videoInput">ভিডিও ফাইল</label>
           <input type="file" id="videoInput" name="video" accept="video/*" required />
+          <button type="button" class="btn-outline" onclick="videoFileInputEl.click()">গ্যালারি থেকে অন্য ভিডিও বদলান</button>
         </div>
         <button type="submit" class="btn-primary" id="uploadSubmitBtn">পোস্ট করুন</button>
         <div class="status-note" id="uploadNote"></div>
@@ -781,6 +782,7 @@
     const reelsFeed = document.getElementById('reelsFeed');
     const authPillBtn = document.getElementById('authPillBtn');
     const toastBanner = document.getElementById('toastBanner');
+    const videoFileInputEl = document.getElementById('videoInput');
 
     function showToast(msg) {
       toastBanner.textContent = msg;
@@ -1190,9 +1192,24 @@
     }
 
     function openUploadSheet() {
+      if (!activeUser || !getAuthToken()) {
+        showToast('ভিডিও আপলোড করতে আগে লগইন করুন');
+        openAccountSheet('login');
+        return;
+      }
+
       document.getElementById('uploadNote').textContent = '';
-      openSheet('uploadSheet');
+      videoFileInputEl.value = '';
+      videoFileInputEl.click();
     }
+
+    videoFileInputEl.addEventListener('change', () => {
+      if (videoFileInputEl.files && videoFileInputEl.files.length > 0) {
+        document.getElementById('uploadNote').textContent =
+          `নির্বাচিত ভিডিও: ${videoFileInputEl.files[0].name}`;
+        openSheet('uploadSheet');
+      }
+    });
 
     async function loadFeed() {
       try {
@@ -1336,12 +1353,23 @@
 
     document.getElementById('uploadForm').addEventListener('submit', async (e) => {
       e.preventDefault();
+
+      if (!activeUser || !getAuthToken()) {
+        closeSheet('uploadSheet');
+        showToast('আগে লগইন করুন');
+        openAccountSheet('login');
+        return;
+      }
+
       const fileInput = document.getElementById('videoInput');
       const captionInput = document.getElementById('captionInput');
       const submitBtn = document.getElementById('uploadSubmitBtn');
       const noteEl = document.getElementById('uploadNote');
 
-      if (!fileInput.files.length) return;
+      if (!fileInput.files.length) {
+        noteEl.textContent = 'আগে একটি ভিডিও নির্বাচন করুন।';
+        return;
+      }
 
       const formData = new FormData();
       formData.append('caption', captionInput.value.trim());
@@ -1357,6 +1385,13 @@
           body: formData
         });
         const data = await res.json();
+
+        if (res.status === 401) {
+          closeSheet('uploadSheet');
+          showToast(data.message || 'লগইন সেশন শেষ হয়েছে, আবার লগইন করুন');
+          openAccountSheet('login');
+          return;
+        }
 
         if (res.ok && (data.status === 'ok' || data.video || data._id || data.id)) {
           noteEl.textContent = 'পোস্ট সম্পন্ন হয়েছে!';
