@@ -1,135 +1,192 @@
 const express = require('express');
-const multer = require('multer');
+const mongoose = require('mongoose');
+const bcrypt = require('bcryptjs');
+const jwt = require('jsonwebtoken');
 const path = require('path');
-const fs = require('fs');
 
 const app = express();
 const PORT = process.env.PORT || 3000;
+const JWT_SECRET = process.env.JWT_SECRET || 'bahid_reels_secret_key_change_in_render';
 
-const uploadsDir = path.join(__dirname, 'uploads');
-const dataFile = path.join(__dirname, 'videos.json');
+app.use(express.json());
+app.use(express.urlencoded({ extended: true }));
+app.use(express.static(path.join(__dirname)));
 
-if (!fs.existsSync(uploadsDir)) {
-  fs.mkdirSync(uploadsDir, { recursive: true });
+// MongoDB Connection
+if (process.env.MONGODB_URI) {
+  mongoose
+    .connect(process.env.MONGODB_URI)
+    .then(() => console.log('MongoDB connected'))
+    .catch((err) => console.error('MongoDB connection error:', err));
+} else {
+  console.warn('MONGODB_URI is not set in environment variables');
 }
 
-if (!fs.existsSync(dataFile)) {
-  fs.writeFileSync(dataFile, JSON.stringify([]), 'utf8');
-}
+// User Schema & Model
+const userSchema = new mongoose.Schema(
+  {
+    username: {
+      type: String,
+      required: true,
+      unique: true,
+      trim: true,
+      minlength: 3,
+      maxlength: 30,
+    },
+    email: {
+      type: String,
+      required: true,
+      unique: true,
+      trim: true,
+      lowercase: true,
+    },
+    password: {
+      type: String,
+      required: true,
+      minlength: 6,
+    },
+    avatar: {
+      type: String,
+      default: '',
+    },
+    bio: {
+      type: String,
+      default: '',
+      maxlength: 150,
+    },
+  },
+  { timestamps: true }
+);
 
-function readVideos() {
+const User = mongoose.model('User', userSchema);
+
+// Auth Middleware
+function verifyToken(req, res, next) {
+  const authHeader = req.headers.authorization || '';
+  const token = authHeader.startsWith('Bearer ') ? authHeader.slice(7) : null;
+
+  if (!token) {
+    return res.status(401).json({ message: 'লগইন করা প্রয়োজন' });
+  }
+
   try {
-    return JSON.parse(fs.readFileSync(dataFile, 'utf8'));
+    const decoded = jwt.verify(token, JWT_SECRET);
+    req.userId = decoded.userId;
+    next();
   } catch (err) {
-    return [];
+    return res.status(401).json({ message: 'টোকেন মেয়াদোত্তীর্ণ বা সঠিক নয়' });
   }
 }
 
-function saveVideos(videos) {
-  fs.writeFileSync(dataFile, JSON.stringify(videos, null, 2), 'utf8');
-}
+// Sign Up Route
+app.post('/api/auth/signup', async (req, res) => {
+  try {
+    const { username, email, password } = req.body;
 
-const storage = multer.diskStorage({
-  destination: (req, file, cb) => cb(null, uploadsDir),
-  filename: (req, file, cb) => cb(null, Date.now() + path.extname(file.originalname))
+    if (!username || !email || !password) {
+      return res.status(400).json({ message: 'ইউজারনেম, ইমেইল এবং পাসওয়ার্ড দিন' });
+    }
+
+    if (password.length < 6) {
+      return res.status(400).json({ message: 'পাসওয়ার্ড অন্তত ৬ অক্ষরের হতে হবে' });
+    }
+
+    const existingUser = await User.findOne({
+      $or: [{ email: email.toLowerCase().trim() }, { username: username.trim() }],
+    });
+
+    if (existingUser) {
+      return res.status(409).json({ message: 'এই ইমেইল বা ইউজারনেম দিয়ে ইতিমধ্যে অ্যাকাউন্ট আছে' });
+    }
+
+    const hashedPassword = await bcrypt.hash(password, 10);
+
+    const newUser = await User.create({
+      username: username.trim(),
+      email: email.toLowerCase().trim(),
+      password: hashedPassword,
+    });
+
+    const token = jwt.sign({ userId: newUser._id }, JWT_SECRET, { expiresIn: '7d' });
+
+    return res.status(201).json({
+      message: 'অ্যাকাউন্ট সফলভাবে তৈরি হয়েছে',
+      token,
+      user: {
+        id: newUser._id,
+        username: newUser.username,
+        email: newUser.email,
+        avatar: newUser.avatar,
+        bio: newUser.bio,
+      },
+    });
+  } catch (err) {
+    console.error('Signup error:', err);
+    return res.status(500).json({ message: 'সাইন আপ করার সময় সমস্যা হয়েছে' });
+  }
 });
 
-const upload = multer({ storage });
+// Log In Route
+app.post('/api/auth/login', async (req, res) => {
+  try {
+    const { emailOrUsername, password } = req.body;
 
-app.use(express.json());
-app.use('/uploads', express.static(uploadsDir));
+    if (!emailOrUsername || !password) {
+      return res.status(400).json({ message: 'ইমেইল/ইউজারনেম এবং পাসওয়ার্ড দিন' });
+    }
 
+    const queryValue = emailOrUsername.trim();
+    const user = await User.findOne({
+      $or: [{ email: queryValue.toLowerCase() }, { username: queryValue }],
+    });
+
+    if (!user) {
+      return res.status(401).json({ message: 'ইমেইল/ইউজারনেম বা পাসওয়ার্ড সঠিক নয়' });
+    }
+
+    const isMatch = await bcrypt.compare(password, user.password);
+    if (!isMatch) {
+      return res.status(401).json({ message: 'ইমেইল/ইউজারনেম বা পাসওয়ার্ড সঠিক নয়' });
+    }
+
+    const token = jwt.sign({ userId: user._id }, JWT_SECRET, { expiresIn: '7d' });
+
+    return res.status(200).json({
+      message: 'লগইন সফল হয়েছে',
+      token,
+      user: {
+        id: user._id,
+        username: user.username,
+        email: user.email,
+        avatar: user.avatar,
+        bio: user.bio,
+      },
+    });
+  } catch (err) {
+    console.error('Login error:', err);
+    return res.status(500).json({ message: 'লগইন করার সময় সমস্যা হয়েছে' });
+  }
+});
+
+// Current User Profile Route
+app.get('/api/auth/me', verifyToken, async (req, res) => {
+  try {
+    const user = await User.findById(req.userId).select('-password');
+    if (!user) {
+      return res.status(404).json({ message: 'ইউজার পাওয়া যায়নি' });
+    }
+    return res.status(200).json({ user });
+  } catch (err) {
+    console.error('Profile fetch error:', err);
+    return res.status(500).json({ message: 'প্রোফাইল তথ্য আনতে সমস্যা হয়েছে' });
+  }
+});
+
+// Serve index.html
 app.get('/', (req, res) => {
   res.sendFile(path.join(__dirname, 'index.html'));
 });
 
-app.get('/videos', (req, res) => {
-  const videos = readVideos();
-  res.json(videos);
+app.listen(PORT, () => {
+  console.log(`Server running on port ${PORT}`);
 });
-
-app.post('/upload', upload.single('video'), (req, res) => {
-  if (!req.file) {
-    return res.status(400).json({ status: 'error', message: 'ভিডিও ফাইল পাওয়া যায়নি' });
-  }
-
-  const newVideo = {
-    id: Date.now().toString(),
-    caption: req.body.caption || '',
-    videoUrl: '/uploads/' + req.file.filename,
-    likes: 0,
-    comments: []
-  };
-
-  const videos = readVideos();
-  videos.unshift(newVideo);
-  saveVideos(videos);
-
-  res.json({ status: 'ok', video: newVideo });
-});
-
-// লাইক বাড়ানো বা কমানোর (toggle) API
-app.post('/videos/:id/like', (req, res) => {
-  const videos = readVideos();
-  const video = videos.find(v => String(v.id) === String(req.params.id));
-  if (!video) {
-    return res.status(404).json({ status: 'error', message: 'ভিডিও পাওয়া যায়নি' });
-  }
-
-  const action = req.body && req.body.action === 'unlike' ? 'unlike' : 'like';
-  const currentLikes = Number(video.likes) || 0;
-
-  if (action === 'unlike') {
-    video.likes = Math.max(0, currentLikes - 1);
-  } else {
-    video.likes = currentLikes + 1;
-  }
-
-  saveVideos(videos);
-  res.json({ status: 'ok', likes: video.likes });
-});
-
-app.post('/videos/:id/comment', (req, res) => {
-  const text = (req.body.text || '').trim();
-  if (!text) {
-    return res.status(400).json({ status: 'error', message: 'কমেন্ট খালি রাখা যাবে না' });
-  }
-
-  const videos = readVideos();
-  const video = videos.find(v => String(v.id) === String(req.params.id));
-  if (!video) {
-    return res.status(404).json({ status: 'error', message: 'ভিডিও পাওয়া যায়নি' });
-  }
-
-  video.comments = video.comments || [];
-  video.comments.push(text);
-  saveVideos(videos);
-  res.json({ status: 'ok', comments: video.comments });
-});
-
-app.delete('/videos/:id', (req, res) => {
-  const videos = readVideos();
-  const index = videos.findIndex(v => String(v.id) === String(req.params.id));
-  if (index === -1) {
-    return res.status(404).json({ status: 'error', message: 'ভিডিও পাওয়া যায়নি' });
-  }
-
-  const [removed] = videos.splice(index, 1);
-  saveVideos(videos);
-
-  if (removed && removed.videoUrl) {
-    try {
-      const safeName = path.basename(removed.videoUrl);
-      const filePath = path.join(uploadsDir, safeName);
-      if (fs.existsSync(filePath)) {
-        fs.unlinkSync(filePath);
-      }
-    } catch (err) {
-      console.error('ফাইল ডিলিট করতে সমস্যা:', err);
-    }
-  }
-
-  res.json({ status: 'ok' });
-});
-
-app.listen(PORT, () => console.log(`সার্ভার চলছে: http://localhost:${PORT}`));
