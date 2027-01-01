@@ -68,14 +68,23 @@ app.post('/upload', upload.single('video'), (req, res) => {
   res.json({ status: 'ok', video: newVideo });
 });
 
+// লাইক বাড়ানো বা কমানোর (toggle) API
 app.post('/videos/:id/like', (req, res) => {
   const videos = readVideos();
-  const video = videos.find(v => v.id === req.params.id);
+  const video = videos.find(v => String(v.id) === String(req.params.id));
   if (!video) {
     return res.status(404).json({ status: 'error', message: 'ভিডিও পাওয়া যায়নি' });
   }
 
-  video.likes = (video.likes || 0) + 1;
+  const action = req.body && req.body.action === 'unlike' ? 'unlike' : 'like';
+  const currentLikes = Number(video.likes) || 0;
+
+  if (action === 'unlike') {
+    video.likes = Math.max(0, currentLikes - 1);
+  } else {
+    video.likes = currentLikes + 1;
+  }
+
   saveVideos(videos);
   res.json({ status: 'ok', likes: video.likes });
 });
@@ -87,7 +96,7 @@ app.post('/videos/:id/comment', (req, res) => {
   }
 
   const videos = readVideos();
-  const video = videos.find(v => v.id === req.params.id);
+  const video = videos.find(v => String(v.id) === String(req.params.id));
   if (!video) {
     return res.status(404).json({ status: 'error', message: 'ভিডিও পাওয়া যায়নি' });
   }
@@ -100,7 +109,7 @@ app.post('/videos/:id/comment', (req, res) => {
 
 app.delete('/videos/:id', (req, res) => {
   const videos = readVideos();
-  const index = videos.findIndex(v => v.id === req.params.id);
+  const index = videos.findIndex(v => String(v.id) === String(req.params.id));
   if (index === -1) {
     return res.status(404).json({ status: 'error', message: 'ভিডিও পাওয়া যায়নি' });
   }
@@ -109,9 +118,14 @@ app.delete('/videos/:id', (req, res) => {
   saveVideos(videos);
 
   if (removed && removed.videoUrl) {
-    const filePath = path.join(__dirname, removed.videoUrl.replace(/^\//, ''));
-    if (fs.existsSync(filePath)) {
-      fs.unlinkSync(filePath);
+    try {
+      const safeName = path.basename(removed.videoUrl);
+      const filePath = path.join(uploadsDir, safeName);
+      if (fs.existsSync(filePath)) {
+        fs.unlinkSync(filePath);
+      }
+    } catch (err) {
+      console.error('ফাইল ডিলিট করতে সমস্যা:', err);
     }
   }
 
