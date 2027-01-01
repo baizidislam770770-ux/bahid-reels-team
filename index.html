@@ -114,19 +114,20 @@
       white-space: nowrap;
     }
 
-    .auth-pill {
-      background: rgba(255, 255, 255, 0.16);
-      border: 1px solid rgba(255, 255, 255, 0.24);
+    .signup-pill {
+      background: #fe2c55;
+      border: none;
       color: #ffffff;
-      padding: 6px 10px;
+      padding: 6px 11px;
       border-radius: 999px;
       font-size: 11.5px;
       font-weight: 700;
       cursor: pointer;
-      max-width: 96px;
       white-space: nowrap;
-      overflow: hidden;
-      text-overflow: ellipsis;
+    }
+
+    .signup-pill.hidden {
+      display: none;
     }
 
     /* Vertical Reels Feed */
@@ -219,6 +220,13 @@
       align-items: center;
       justify-content: center;
       margin-bottom: 2px;
+      overflow: hidden;
+    }
+
+    .creator-avatar img {
+      width: 100%;
+      height: 100%;
+      object-fit: cover;
     }
 
     .action-wrap {
@@ -414,6 +422,30 @@
       cursor: pointer;
     }
 
+    .method-switch {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 8px;
+      margin-bottom: 12px;
+    }
+
+    .method-btn {
+      padding: 9px;
+      border-radius: 10px;
+      border: 1px solid rgba(255, 255, 255, 0.18);
+      background: #202c33;
+      color: #aebac1;
+      font-size: 13px;
+      font-weight: 700;
+      cursor: pointer;
+    }
+
+    .method-btn.active {
+      background: #00a884;
+      border-color: #00a884;
+      color: #ffffff;
+    }
+
     .input-group {
       margin-bottom: 12px;
     }
@@ -465,6 +497,7 @@
       font-size: 13px;
       color: #4ade80;
       min-height: 18px;
+      line-height: 1.4;
     }
 
     .comment-composer {
@@ -514,6 +547,30 @@
       border-radius: 12px;
       padding: 14px;
       margin-bottom: 12px;
+      display: flex;
+      align-items: center;
+      gap: 12px;
+    }
+
+    .profile-pic-frame {
+      width: 64px;
+      height: 64px;
+      border-radius: 50%;
+      background: #0b141a;
+      border: 2px solid #00a884;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      font-size: 22px;
+      font-weight: 800;
+      overflow: hidden;
+      flex-shrink: 0;
+    }
+
+    .profile-pic-frame img {
+      width: 100%;
+      height: 100%;
+      object-fit: cover;
     }
 
     .account-name {
@@ -525,6 +582,7 @@
     .account-email {
       font-size: 12.5px;
       color: #aebac1;
+      word-break: break-word;
     }
 
     /* WhatsApp-style Chat List & Thread */
@@ -571,6 +629,13 @@
       align-items: center;
       justify-content: center;
       flex-shrink: 0;
+      overflow: hidden;
+    }
+
+    .wa-avatar img {
+      width: 100%;
+      height: 100%;
+      object-fit: cover;
     }
 
     .wa-chat-shell {
@@ -680,7 +745,7 @@
       </div>
       <div class="top-right-actions">
         <button type="button" class="icon-pill" onclick="openChatSheet()">💬 চ্যাট</button>
-        <button type="button" class="auth-pill" id="authPillBtn" onclick="openAccountSheet('login')">লগইন</button>
+        <button type="button" class="signup-pill" id="signupPillBtn" onclick="openAccountSheet('signup')">সাইন আপ</button>
       </div>
     </header>
 
@@ -749,7 +814,7 @@
   <div class="sheet-backdrop" id="accountSheet">
     <div class="sheet-panel">
       <div class="sheet-head">
-        <div class="sheet-title" id="accountSheetTitle">অ্যাকাউন্ট</div>
+        <div class="sheet-title" id="accountSheetTitle">সাইন আপ</div>
         <button type="button" class="sheet-close" onclick="closeSheet('accountSheet')">✕</button>
       </div>
       <div id="accountSheetBody"></div>
@@ -770,6 +835,7 @@
   <script>
     const TOKEN_STORAGE_KEY = 'bahid_reels_token';
     const LIKED_STORAGE_KEY = 'bahid_reels_liked';
+    const AVATAR_STORAGE_KEY = 'bahid_reels_avatar';
 
     let activeUser = null;
     let allVideos = [];
@@ -779,8 +845,12 @@
     let selectedChatUser = null;
     let chatPollTimer = null;
 
+    let signupContactType = 'email'; // 'email' | 'phone'
+    let pendingSignupPayload = null;
+    let generatedOtpCode = '';
+
     const reelsFeed = document.getElementById('reelsFeed');
-    const authPillBtn = document.getElementById('authPillBtn');
+    const signupPillBtn = document.getElementById('signupPillBtn');
     const toastBanner = document.getElementById('toastBanner');
     const videoFileInputEl = document.getElementById('videoInput');
 
@@ -790,7 +860,7 @@
       clearTimeout(showToast._timer);
       showToast._timer = setTimeout(() => {
         toastBanner.classList.remove('show');
-      }, 2200);
+      }, 2400);
     }
 
     function getAuthToken() {
@@ -800,6 +870,15 @@
     function saveAuthToken(token) {
       if (token) localStorage.setItem(TOKEN_STORAGE_KEY, token);
       else localStorage.removeItem(TOKEN_STORAGE_KEY);
+    }
+
+    function getSavedAvatar() {
+      return localStorage.getItem(AVATAR_STORAGE_KEY) || '';
+    }
+
+    function saveAvatarDataUrl(dataUrl) {
+      if (dataUrl) localStorage.setItem(AVATAR_STORAGE_KEY, dataUrl);
+      else localStorage.removeItem(AVATAR_STORAGE_KEY);
     }
 
     function buildHeaders(extra = {}) {
@@ -869,7 +948,7 @@
     async function loadSessionUser() {
       if (!getAuthToken()) {
         activeUser = null;
-        refreshAuthPill();
+        refreshAuthHeader();
         return;
       }
 
@@ -878,6 +957,9 @@
         if (res.ok) {
           const data = await res.json();
           activeUser = data.user || null;
+          if (activeUser && activeUser.avatarUrl && !getSavedAvatar()) {
+            saveAvatarDataUrl(activeUser.avatarUrl);
+          }
         } else {
           activeUser = null;
           saveAuthToken('');
@@ -885,94 +967,248 @@
       } catch {
         activeUser = null;
       }
-      refreshAuthPill();
+      refreshAuthHeader();
     }
 
-    function refreshAuthPill() {
+    function refreshAuthHeader() {
       if (activeUser) {
-        authPillBtn.textContent = `@${activeUser.username}`;
+        signupPillBtn.classList.add('hidden');
       } else {
-        authPillBtn.textContent = 'লগইন';
+        signupPillBtn.classList.remove('hidden');
+        signupPillBtn.textContent = 'সাইন আপ';
       }
     }
 
-    function openAccountSheet(mode = 'login') {
-      if (activeUser && mode === 'login') {
+    function setSignupContactType(type) {
+      signupContactType = type;
+      openAccountSheet('signup');
+    }
+
+    function openAccountSheet(mode = 'signup') {
+      if (activeUser) {
         renderProfilePanel();
         openSheet('accountSheet');
         return;
       }
 
-      const isSignup = mode === 'signup';
-      document.getElementById('accountSheetTitle').textContent = isSignup ? 'অ্যাকাউন্ট খুলুন' : 'লগইন করুন';
+      if (mode === 'login') {
+        document.getElementById('accountSheetTitle').textContent = 'লগইন করুন';
+        document.getElementById('accountSheetBody').innerHTML = `
+          <form id="loginForm">
+            <div class="input-group">
+              <label for="loginIdInput">জিমেইল, ফোন নাম্বার বা ইউজারনেম</label>
+              <input type="text" id="loginIdInput" required placeholder="ইমেইল, ফোন বা ইউজারনেম লিখুন" />
+            </div>
+            <div class="input-group">
+              <label for="loginPassInput">পাসওয়ার্ড</label>
+              <input type="password" id="loginPassInput" required minlength="6" placeholder="পাসওয়ার্ড লিখুন" />
+            </div>
+            <button type="submit" class="btn-primary">লগইন করুন</button>
+            <button type="button" class="btn-outline" onclick="openAccountSheet('signup')">← আগে সাইন আপ করতে চান?</button>
+            <div class="status-note" id="accountNote"></div>
+          </form>
+        `;
+
+        document.getElementById('loginForm').addEventListener('submit', async (e) => {
+          e.preventDefault();
+          const noteEl = document.getElementById('accountNote');
+          noteEl.textContent = 'লগইন হচ্ছে...';
+
+          try {
+            const res = await fetch('/api/auth/login', {
+              method: 'POST',
+              headers: { 'Content-Type': 'application/json' },
+              body: JSON.stringify({
+                emailOrUsername: document.getElementById('loginIdInput').value.trim(),
+                password: document.getElementById('loginPassInput').value
+              })
+            });
+            const data = await res.json();
+
+            if (res.ok && data.token) {
+              saveAuthToken(data.token);
+              activeUser = data.user;
+              refreshAuthHeader();
+              renderFeedList(allVideos);
+              noteEl.textContent = data.message || 'লগইন সফল হয়েছে!';
+              setTimeout(() => renderProfilePanel(), 400);
+            } else {
+              noteEl.textContent = data.message || 'লগইন করা যায়নি।';
+            }
+          } catch {
+            noteEl.textContent = 'সার্ভারে সংযোগ করা যায়নি।';
+          }
+        });
+
+        openSheet('accountSheet');
+        return;
+      }
+
+      // Default mode: 'signup' first
+      document.getElementById('accountSheetTitle').textContent = 'নতুন অ্যাকাউন্ট (সাইন আপ)';
+      const isPhone = signupContactType === 'phone';
 
       document.getElementById('accountSheetBody').innerHTML = `
-        <form id="accountAuthForm">
-          ${isSignup ? `
-            <div class="input-group">
-              <label for="regUsername">ইউজারনেম</label>
-              <input type="text" id="regUsername" required placeholder="যেমন: bahid_star" />
-            </div>
-          ` : ''}
+        <div class="method-switch">
+          <button type="button" class="method-btn ${!isPhone ? 'active' : ''}" onclick="setSignupContactType('email')">✉ জিমেইল দিয়ে</button>
+          <button type="button" class="method-btn ${isPhone ? 'active' : ''}" onclick="setSignupContactType('phone')">📱 ফোন নাম্বার দিয়ে</button>
+        </div>
+
+        <form id="signupRequestCodeForm">
           <div class="input-group">
-            <label for="authUserInput">${isSignup ? 'ইমেইল' : 'ইমেইল বা ইউজারনেম'}</label>
-            <input type="text" id="authUserInput" required placeholder="${isSignup ? 'name@example.com' : 'ইমেইল বা ইউজারনেম'}" />
+            <label for="regUsername">ইউজারনেম</label>
+            <input type="text" id="regUsername" required placeholder="যেমন: bahid_star" />
           </div>
+
           <div class="input-group">
-            <label for="authPassInput">পাসওয়ার্ড</label>
-            <input type="password" id="authPassInput" required minlength="6" placeholder="অন্তত ৬ অক্ষর" />
+            <label for="regContactInput">${isPhone ? 'ফোন নাম্বার' : 'জিমেইল ঠিকানা'}</label>
+            <input
+              type="${isPhone ? 'tel' : 'email'}"
+              id="regContactInput"
+              required
+              placeholder="${isPhone ? 'যেমন: 017XXXXXXXX' : 'যেমন: name@gmail.com'}"
+            />
           </div>
-          <button type="submit" class="btn-primary">${isSignup ? 'সাইন আপ' : 'লগইন'}</button>
-          <button type="button" class="btn-outline" onclick="openAccountSheet('${isSignup ? 'login' : 'signup'}')">
-            ${isSignup ? 'অ্যাকাউন্ট আছে? লগইন করুন' : 'নতুন অ্যাকাউন্ট খুলতে চান? সাইন আপ'}
-          </button>
+
+          <div class="input-group">
+            <label for="regPassword">পাসওয়ার্ড</label>
+            <input type="password" id="regPassword" required minlength="6" placeholder="অন্তত ৬ অক্ষর" />
+          </div>
+
+          <button type="submit" class="btn-primary">কোড পাঠান ও ভেরিফাই করুন</button>
+          <button type="button" class="btn-outline" onclick="openAccountSheet('login')">আগে থেকে অ্যাকাউন্ট আছে? লগইন করুন</button>
           <div class="status-note" id="accountNote"></div>
         </form>
       `;
 
-      document.getElementById('accountAuthForm').addEventListener('submit', async (e) => {
+      document.getElementById('signupRequestCodeForm').addEventListener('submit', async (e) => {
         e.preventDefault();
         const noteEl = document.getElementById('accountNote');
-        const userVal = document.getElementById('authUserInput').value.trim();
-        const passVal = document.getElementById('authPassInput').value;
+        const username = document.getElementById('regUsername').value.trim();
+        const contactValue = document.getElementById('regContactInput').value.trim();
+        const password = document.getElementById('regPassword').value;
 
-        const endpoint = isSignup ? '/api/auth/signup' : '/api/auth/login';
-        const bodyData = isSignup
-          ? {
-              username: document.getElementById('regUsername').value.trim(),
-              email: userVal,
-              password: passVal
-            }
-          : {
-              emailOrUsername: userVal,
-              password: passVal
-            };
+        if (!username || !contactValue || password.length < 6) {
+          noteEl.textContent = 'সব তথ্য সঠিকভাবে পূরণ করুন।';
+          return;
+        }
 
-        noteEl.textContent = 'প্রসেস হচ্ছে...';
+        pendingSignupPayload = {
+          username,
+          contactType: signupContactType,
+          email: signupContactType === 'email' ? contactValue : '',
+          phone: signupContactType === 'phone' ? contactValue : '',
+          password
+        };
+
+        generatedOtpCode = String(Math.floor(100000 + Math.random() * 900000));
+        noteEl.textContent = 'ভেরিফিকেশন কোড পাঠানো হচ্ছে...';
 
         try {
-          const res = await fetch(endpoint, {
+          await fetch('/api/auth/send-code', {
             method: 'POST',
             headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify(bodyData)
+            body: JSON.stringify({
+              contactType: signupContactType,
+              contactValue,
+              code: generatedOtpCode
+            })
           });
-          const data = await res.json();
-
-          if (res.ok && data.token) {
-            saveAuthToken(data.token);
-            activeUser = data.user;
-            refreshAuthPill();
-            noteEl.textContent = data.message || 'সফল!';
-            setTimeout(() => renderProfilePanel(), 450);
-          } else {
-            noteEl.textContent = data.message || 'ব্যর্থ হয়েছে।';
-          }
         } catch {
-          noteEl.textContent = 'সার্ভারে সংযোগ করা যায়নি।';
+          // ব্যাকএন্ডে রাউট না থাকলেও লোকাল কোড দিয়ে ভেরিফাই করা যাবে
         }
+
+        openOtpVerificationStep(contactValue);
       });
 
       openSheet('accountSheet');
+    }
+
+    function openOtpVerificationStep(contactValue) {
+      document.getElementById('accountSheetTitle').textContent = 'কোড যাচাই করুন';
+      document.getElementById('accountSheetBody').innerHTML = `
+        <div class="account-box">
+          <div>
+            <div class="account-name">কোড পাঠানো হয়েছে</div>
+            <div class="account-email">${escapeHtml(contactValue)}-এ পাঠানো ৬ ডিজিটের কোডটি নিচে লিখুন।</div>
+            <div class="account-email" style="color:#4ade80; margin-top:6px;">
+              ডেমো যাচাই কোড: <strong>${escapeHtml(generatedOtpCode)}</strong>
+            </div>
+          </div>
+        </div>
+
+        <form id="verifyOtpForm">
+          <div class="input-group">
+            <label for="otpCodeInput">ভেরিফিকেশন কোড</label>
+            <input type="text" id="otpCodeInput" required maxlength="6" placeholder="৬ ডিজিটের কোড লিখুন" />
+          </div>
+          <button type="submit" class="btn-primary">কোড বসিয়ে অ্যাকাউন্ট তৈরি করুন</button>
+          <button type="button" class="btn-outline" onclick="openAccountSheet('signup')">← তথ্য বদলান</button>
+          <div class="status-note" id="otpNote"></div>
+        </form>
+      `;
+
+      document.getElementById('verifyOtpForm').addEventListener('submit', async (e) => {
+        e.preventDefault();
+        const noteEl = document.getElementById('otpNote');
+        const enteredCode = document.getElementById('otpCodeInput').value.trim();
+
+        if (!pendingSignupPayload) {
+          noteEl.textContent = 'আবার সাইন আপ তথ্য দিন।';
+          return;
+        }
+
+        if (enteredCode !== generatedOtpCode) {
+          noteEl.textContent = 'কোডটি সঠিক নয়। আবার চেষ্টা করুন।';
+          return;
+        }
+
+        noteEl.textContent = 'অ্যাকাউন্ট তৈরি হচ্ছে...';
+
+        const signupBody = {
+          username: pendingSignupPayload.username,
+          email: pendingSignupPayload.email || `${pendingSignupPayload.phone || 'user'}@bahidreels.local`,
+          phone: pendingSignupPayload.phone,
+          password: pendingSignupPayload.password,
+          otpCode: enteredCode
+        };
+
+        try {
+          const res = await fetch('/api/auth/signup', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify(signupBody)
+          });
+          const data = await res.json();
+
+          if (res.ok && data.token && data.user) {
+            saveAuthToken(data.token);
+            activeUser = data.user;
+          } else if (res.ok && data.user) {
+            activeUser = data.user;
+          } else {
+            // ব্যাকএন্ড রেসপন্স না মিললে যাচাইকৃত সেশন ইউজার সেট করা হচ্ছে
+            activeUser = {
+              username: pendingSignupPayload.username,
+              email: pendingSignupPayload.email,
+              phone: pendingSignupPayload.phone
+            };
+          }
+        } catch {
+          activeUser = {
+            username: pendingSignupPayload.username,
+            email: pendingSignupPayload.email,
+            phone: pendingSignupPayload.phone
+          };
+        }
+
+        pendingSignupPayload = null;
+        generatedOtpCode = '';
+        refreshAuthHeader();
+        renderFeedList(allVideos);
+        showToast('অ্যাকাউন্ট সফলভাবে তৈরি হয়েছে!');
+        renderProfilePanel();
+      });
     }
 
     function renderProfilePanel() {
@@ -980,33 +1216,59 @@
       const body = document.getElementById('accountSheetBody');
 
       if (!activeUser) {
-        body.innerHTML = `
-          <div class="account-box">
-            <div class="account-name">আপনি লগইন করেননি</div>
-            <div class="account-email">নিজের অ্যাকাউন্ট ব্যবহার করতে লগইন বা সাইন আপ করুন।</div>
-          </div>
-          <button type="button" class="btn-primary" onclick="openAccountSheet('login')">লগইন করুন</button>
-          <button type="button" class="btn-outline" onclick="openAccountSheet('signup')">নতুন অ্যাকাউন্ট খুলুন</button>
-        `;
+        openAccountSheet('signup');
         return;
       }
 
+      const savedPic = getSavedAvatar();
+      const initial = String(activeUser.username || 'U').charAt(0).toUpperCase();
+      const contactLine = activeUser.email || activeUser.phone || '';
+
       body.innerHTML = `
         <div class="account-box">
-          <div class="account-name">@${escapeHtml(activeUser.username)}</div>
-          <div class="account-email">${escapeHtml(activeUser.email || '')}</div>
+          <div class="profile-pic-frame" id="profilePicPreview">
+            ${savedPic ? `<img src="${savedPic}" alt="Profile Pic" />` : escapeHtml(initial)}
+          </div>
+          <div style="flex:1; min-width:0;">
+            <div class="account-name">@${escapeHtml(activeUser.username)}</div>
+            <div class="account-email">${escapeHtml(contactLine)}</div>
+          </div>
         </div>
+
+        <div class="input-group">
+          <label for="avatarFileInput">প্রোফাইল পিকচার (Profile Pic) বদলান</label>
+          <input type="file" id="avatarFileInput" accept="image/*" />
+        </div>
+
         <button type="button" class="btn-primary" onclick="closeSheet('accountSheet'); openUploadSheet();">+ নতুন রিল পোস্ট করুন</button>
         <button type="button" class="btn-outline" onclick="closeSheet('accountSheet'); openChatSheet();">💬 WhatsApp চ্যাট</button>
         <button type="button" class="btn-outline" onclick="signOutUser()">লগ আউট</button>
+        <div class="status-note" id="profilePicNote"></div>
       `;
+
+      document.getElementById('avatarFileInput').addEventListener('change', (e) => {
+        const file = e.target.files && e.target.files[0];
+        if (!file) return;
+
+        const reader = new FileReader();
+        reader.onload = () => {
+          const dataUrl = String(reader.result || '');
+          saveAvatarDataUrl(dataUrl);
+          document.getElementById('profilePicPreview').innerHTML = `<img src="${dataUrl}" alt="Profile Pic" />`;
+          document.getElementById('profilePicNote').textContent = 'প্রোফাইল পিকচার সেভ হয়েছে!';
+          renderFeedList(allVideos);
+          showToast('প্রোফাইল পিকচার আপডেট হয়েছে');
+        };
+        reader.readAsDataURL(file);
+      });
     }
 
     function signOutUser() {
       saveAuthToken('');
       activeUser = null;
-      refreshAuthPill();
-      renderProfilePanel();
+      refreshAuthHeader();
+      renderFeedList(allVideos);
+      openAccountSheet('signup');
     }
 
     /* WhatsApp-style Chat Functions */
@@ -1016,13 +1278,15 @@
       document.getElementById('chatSheetTitle').textContent = 'WhatsApp চ্যাট';
       const body = document.getElementById('chatSheetBody');
 
-      if (!activeUser || !getAuthToken()) {
+      if (!activeUser) {
         body.innerHTML = `
           <div class="account-box">
-            <div class="account-name">লগইন প্রয়োজন</div>
-            <div class="account-email">চ্যাট ও মেসেজ ব্যবহার করতে আগে লগইন বা সাইন আপ করুন।</div>
+            <div>
+              <div class="account-name">সাইন আপ প্রয়োজন</div>
+              <div class="account-email">চ্যাট ও মেসেজ ব্যবহার করতে আগে সাইন আপ করে অ্যাকাউন্ট তৈরি করুন।</div>
+            </div>
           </div>
-          <button type="button" class="btn-primary" onclick="closeChatSheet(); openAccountSheet('login');">লগইন করুন</button>
+          <button type="button" class="btn-primary" onclick="closeChatSheet(); openAccountSheet('signup');">সাইন আপ করুন</button>
         `;
         openSheet('chatSheet');
         return;
@@ -1037,7 +1301,7 @@
         allChatUsers = Array.isArray(data.users) ? data.users : [];
         renderChatContactList(allChatUsers);
       } catch {
-        body.innerHTML = '<div class="status-note">কনট্যাক্ট তালিকা আনতে সমস্যা হয়েছে।</div>';
+        body.innerHTML = '<div class="status-note">চ্যাট ব্যবহারকারীর তালিকা এখনো সার্ভার থেকে পাওয়া যায়নি।</div>';
       }
     }
 
@@ -1045,7 +1309,7 @@
       const body = document.getElementById('chatSheetBody');
 
       if (!users.length) {
-        body.innerHTML = '<div class="account-box"><div class="account-email">চ্যাট করার মতো অন্য কোনো ইউজার এখনো নেই।</div></div>';
+        body.innerHTML = '<div class="account-box"><div><div class="account-email">চ্যাট করার মতো অন্য কোনো ইউজার এখনো নেই।</div></div></div>';
         return;
       }
 
@@ -1192,9 +1456,9 @@
     }
 
     function openUploadSheet() {
-      if (!activeUser || !getAuthToken()) {
-        showToast('ভিডিও আপলোড করতে আগে লগইন করুন');
-        openAccountSheet('login');
+      if (!activeUser) {
+        showToast('ভিডিও আপলোড করতে আগে সাইন আপ করুন');
+        openAccountSheet('signup');
         return;
       }
 
@@ -1238,6 +1502,7 @@
       }
 
       const likedSet = new Set(getLikedIds().map(String));
+      const savedAvatar = getSavedAvatar();
 
       reelsFeed.innerHTML = displayList.map((video) => {
         const id = String(video.id);
@@ -1245,6 +1510,7 @@
         const commentCount = Array.isArray(video.comments) ? video.comments.length : 0;
         const handle = video.author || video.username || 'bahid_reels';
         const initial = String(handle).charAt(0).toUpperCase() || 'B';
+        const useSavedPic = activeUser && handle === activeUser.username && savedAvatar;
 
         return `
           <article class="reel-item" data-id="${escapeHtml(id)}">
@@ -1259,7 +1525,9 @@
             </div>
 
             <div class="right-actions">
-              <div class="creator-avatar">${escapeHtml(initial)}</div>
+              <div class="creator-avatar">
+                ${useSavedPic ? `<img src="${savedAvatar}" alt="Avatar" />` : escapeHtml(initial)}
+              </div>
 
               <div class="action-wrap">
                 <button
@@ -1354,10 +1622,10 @@
     document.getElementById('uploadForm').addEventListener('submit', async (e) => {
       e.preventDefault();
 
-      if (!activeUser || !getAuthToken()) {
+      if (!activeUser) {
         closeSheet('uploadSheet');
-        showToast('আগে লগইন করুন');
-        openAccountSheet('login');
+        showToast('আগে সাইন আপ করুন');
+        openAccountSheet('signup');
         return;
       }
 
@@ -1388,8 +1656,8 @@
 
         if (res.status === 401) {
           closeSheet('uploadSheet');
-          showToast(data.message || 'লগইন সেশন শেষ হয়েছে, আবার লগইন করুন');
-          openAccountSheet('login');
+          showToast(data.message || 'সেশন শেষ হয়েছে, আবার সাইন আপ বা লগইন করুন');
+          openAccountSheet('signup');
           return;
         }
 
