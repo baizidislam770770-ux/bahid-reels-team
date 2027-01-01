@@ -1,21 +1,16 @@
 {
   "name": "bahid-reels-team",
   "version": "1.0.0",
-  "description": "",
-  "main": "sarver.js",
+  "description": "BAHID REELS platform server",
+  "main": "server.js",
   "scripts": {
-    "test": "echo \"Error: no test specified\" && exit 1",
-    "start": "node sarver.js"
+    "start": "node server.js"
   },
-  "keywords": [],
-  "author": "",
-  "license": "ISC",
-  "type": "commonjs",
   "dependencies": {
-    "bcryptjs": "^2.4.3",
-    "express": "^5.3.0",
+    "cloudinary": "^1.41.3",
+    "express": "^4.19.2",
     "jsonwebtoken": "^9.0.2",
-    "mongoose": "^8.9.5",
-    "multer": "^2.5.0"
+    "mongoose": "^8.0.0",
+    "multer": "^1.4.5-lts.1"
   }
 }
