@@ -1,4 +1,5 @@
 const express = require('express');
+const path = require('path');
 const mongoose = require('mongoose');
 const jwt = require('jsonwebtoken');
 const multer = require('multer');
@@ -76,13 +77,13 @@ const pendingVerifications = new Map();
 
 async function sendVerificationCode({ contactType, contactValue, code }) {
   if (contactType === 'email') {
-    // এখানে আপনার ইমেইল সার্ভিস যুক্ত করুন
+    // প্রয়োজনে এখানে ইমেইল সার্ভিস যুক্ত করুন
     console.log(`Verification code for email ${contactValue}: ${code}`);
     return { delivered: true };
   }
 
   if (contactType === 'phone') {
-    // এখানে আপনার SMS গেটওয়ে API যুক্ত করুন
+    // প্রয়োজনে এখানে SMS গেটওয়ে API যুক্ত করুন
     console.log(`Verification code for phone ${contactValue}: ${code}`);
     return { delivered: true };
   }
@@ -106,6 +107,11 @@ function verifyToken(req, res, next) {
     return res.status(401).json({ message: 'টোকেনটি সঠিক নয় বা মেয়াদ শেষ হয়েছে।' });
   }
 }
+
+// Home route -> serve index.html
+app.get('/', (req, res) => {
+  res.sendFile(path.join(__dirname, 'index.html'));
+});
 
 // 1. Send verification code to email or phone
 app.post('/api/auth/send-code', async (req, res) => {
