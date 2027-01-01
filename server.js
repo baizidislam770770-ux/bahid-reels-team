@@ -25,6 +25,17 @@ if (process.env.MONGODB_URI) {
     .catch((err) => console.error('MongoDB connection error:', err));
 }
 
+function buildUniqueHandle(email, phone) {
+  const baseSource = email
+    ? email.split('@')[0]
+    : phone
+      ? `user_${phone.replace(/\D/g, '').slice(-6)}`
+      : 'user';
+  const cleanBase = baseSource.replace(/[^a-zA-Z0-9_]/g, '').toLowerCase() || 'user';
+  const suffix = Math.floor(1000 + Math.random() * 9000);
+  return `${cleanBase.slice(0, 14)}_${suffix}`;
+}
+
 const userSchema = new mongoose.Schema(
   {
     username: { type: String, required: true, unique: true, trim: true },
@@ -88,27 +99,46 @@ app.get('/', (req, res) => {
   res.sendFile(path.join(__dirname, 'index.html'));
 });
 
-// সরাসরি সাইন আপ (জিমেইল বা মোবাইল নাম্বার দিয়ে)
+// শুধু জিমেইল বা ফোন নাম্বার (ও পাসওয়ার্ড) দিয়ে অ্যাকাউন্ট খোলা
 app.post('/api/auth/signup', async (req, res) => {
   try {
-    const username = String(req.body.username || '').trim();
-    const email = String(req.body.email || '').trim().toLowerCase();
-    const phone = String(req.body.phone || '').trim();
+    const rawEmail = String(req.body.email || '').trim().toLowerCase();
+    const rawPhone = String(req.body.phone || '').trim();
     const password = String(req.body.password || '');
 
-    if (!username || !password || (!email && !phone)) {
-      return res.status(400).json({ message: 'ইউজারনেম, জিমেইল বা মোবাইল নাম্বার এবং পাসওয়ার্ড দিন।' });
+    if (!rawEmail && !rawPhone) {
+      return res.status(400).json({ message: 'জিমেইল অথবা ফোন নাম্বার দিন।' });
     }
 
-    const existingUser = await User.findOne({ username });
-    if (existingUser) {
-      return res.status(409).json({ message: 'এই ইউজারনেমটি ইতিমধ্যে ব্যবহৃত হয়েছে।' });
+    if (password.length < 6) {
+      return res.status(400).json({ message: 'পাসওয়ার্ড অন্তত ৬ অক্ষরের হতে হবে।' });
+    }
+
+    const queryConditions = [];
+    if (rawEmail) queryConditions.push({ email: rawEmail });
+    if (rawPhone) queryConditions.push({ phone: rawPhone });
+
+    const existingContactUser = await User.findOne({ $or: queryConditions });
+    if (existingContactUser) {
+      return res.status(409).json({
+        message: 'এই জিমেইল বা ফোন নাম্বার দিয়ে আগে থেকেই অ্যাকাউন্ট আছে। লগইন করুন।'
+      });
+    }
+
+    let finalUsername = String(req.body.username || '').trim();
+    if (!finalUsername) {
+      finalUsername = buildUniqueHandle(rawEmail, rawPhone);
+    }
+
+    const nameTaken = await User.findOne({ username: finalUsername });
+    if (nameTaken) {
+      finalUsername = buildUniqueHandle(rawEmail, rawPhone);
     }
 
     const created = await User.create({
-      username,
-      email,
-      phone,
+      username: finalUsername,
+      email: rawEmail,
+      phone: rawPhone,
       password
     });
 
@@ -120,7 +150,7 @@ app.post('/api/auth/signup', async (req, res) => {
 
     return res.status(201).json({
       status: 'ok',
-      message: 'অ্যাকাউন্ট তৈরি হয়েছে!',
+      message: 'অ্যাকাউন্ট সফলভাবে তৈরি হয়েছে!',
       token,
       user: {
         id: String(created._id),
@@ -131,16 +161,20 @@ app.post('/api/auth/signup', async (req, res) => {
       }
     });
   } catch (err) {
-    console.error(err);
+    console.error('Signup error:', err);
     return res.status(500).json({ message: 'সাইন আপ করতে সমস্যা হয়েছে।' });
   }
 });
 
-// লগইন
+// জিমেইল, ফোন নাম্বার বা ইউজারনেম দিয়ে লগইন
 app.post('/api/auth/login', async (req, res) => {
   try {
     const identifier = String(req.body.emailOrUsername || '').trim();
     const password = String(req.body.password || '');
+
+    if (!identifier || !password) {
+      return res.status(400).json({ message: 'জিমেইল/ফোন নাম্বার এবং পাসওয়ার্ড দিন।' });
+    }
 
     const user = await User.findOne({
       $or: [
@@ -173,7 +207,7 @@ app.post('/api/auth/login', async (req, res) => {
       }
     });
   } catch (err) {
-    console.error(err);
+    console.error('Login error:', err);
     return res.status(500).json({ message: 'লগইন করতে সমস্যা হয়েছে।' });
   }
 });
