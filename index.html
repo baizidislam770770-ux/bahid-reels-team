@@ -38,7 +38,6 @@
     .creator-avatar { width: 48px; height: 48px; border-radius: 50%; border: 2px solid #fff; background: linear-gradient(135deg, #fe2c55, #25f4ee); color: #000; font-weight: 900; font-size: 16px; display: flex; align-items: center; justify-content: center; overflow: hidden; cursor: pointer; }
     .creator-avatar img { width: 100%; height: 100%; object-fit: cover; }
 
-    /* প্রোফাইল ছবির নিচে ছোট্ট লাল + বাটন; ফলো দিলে সাদা হয় */
     .avatar-plus-badge { position: relative; margin-top: -10px; z-index: 35; width: 22px; height: 22px; border-radius: 50%; border: 2px solid #000; background: #fe2c55; color: #fff; font-size: 14px; font-weight: 900; line-height: 1; display: flex; align-items: center; justify-content: center; cursor: pointer; touch-action: manipulation; }
     .avatar-plus-badge.followed { background: #fff; color: #000; border-color: #fff; font-size: 12px; }
 
@@ -53,7 +52,6 @@
     .reel-handle-row { display: flex; align-items: center; gap: 8px; margin-bottom: 5px; flex-wrap: wrap; }
     .reel-handle { font-size: 15.5px; font-weight: 800; }
 
-    /* ফলো বাটন: শুরুতে লাল, চাপ দিলে সাদা হয়ে যায় */
     .red-follow-pill { padding: 4px 12px; border-radius: 6px; border: none; background: #fe2c55; color: #fff; font-size: 12px; font-weight: 800; cursor: pointer; touch-action: manipulation; }
     .red-follow-pill.followed { background: #fff; color: #000; }
 
@@ -82,7 +80,6 @@
     .stat-num { font-size: 15px; font-weight: 800; color: #fff; }
     .stat-lbl { font-size: 11px; color: #aebac1; }
 
-    /* প্রোফাইলের Follow বাটন: চাপ দিলে সাদা হয়ে যায়, ফাইল উইন্ডো খোলে না */
     .red-follow-btn { width: 100%; padding: 11px 14px; border-radius: 8px; border: none; background: #fe2c55; color: #fff; font-size: 14px; font-weight: 800; cursor: pointer; margin-bottom: 10px; touch-action: manipulation; }
     .red-follow-btn.followed { background: #fff; color: #000; }
 
@@ -257,7 +254,7 @@
     const SAVED_KEY = 'bahid_reels_saved_videos';
     const AVATAR_KEY = 'bahid_reels_avatar';
     const VOLUME_KEY = 'bahid_reels_volume';
-    const ONCE_FOLLOW_MAP_KEY = 'bahid_reels_once_follow_map';
+    const ACCOUNT_FOLLOW_KEY = 'bahid_reels_account_once_follow';
 
     let activeUser = null;
     let allVideos = [];
@@ -305,46 +302,70 @@
       return { label: 'Starter Account', rank: 'Level 1' };
     }
 
+    // প্রতিটি ভিডিওর জন্য আলাদা নয়—ক্রিয়েটরের পুরো অ্যাকাউন্টের জন্য একক পরিচয়
+    function getCreatorAccountKey(target) {
+      if (!target) return '';
+      if (typeof target === 'object') {
+        const uid = String(target.userId || target.id || target._id || '').trim();
+        const uname = String(target.username || '').trim().toLowerCase();
+        return uid || uname;
+      }
+      return String(target).trim().toLowerCase();
+    }
+
     function getCurrentActorId() {
       const u = activeUser || getStoredUser();
       if (!u) return 'guest';
-      return String(u.id || u._id || u.username || u.email || u.phone || 'user');
+      return String(u.id || u._id || u.username || u.email || u.phone || 'user').trim().toLowerCase();
     }
 
-    function readOnceFollowMap() {
+    function readAccountFollowMap() {
       try {
-        const raw = JSON.parse(localStorage.getItem(ONCE_FOLLOW_MAP_KEY) || '{}');
+        const raw = JSON.parse(localStorage.getItem(ACCOUNT_FOLLOW_KEY) || '{}');
         return raw && typeof raw === 'object' ? raw : {};
       } catch {
         return {};
       }
     }
 
-    function writeOnceFollowMap(map) {
-      localStorage.setItem(ONCE_FOLLOW_MAP_KEY, JSON.stringify(map));
+    function writeAccountFollowMap(map) {
+      localStorage.setItem(ACCOUNT_FOLLOW_KEY, JSON.stringify(map));
     }
 
-    function hasGivenOnceFollow(targetKey) {
+    // একজন ইউজার আরেকজন ইউজারের পুরো অ্যাকাউন্টে শুধু একবার ফলো দিতে পারবে
+    function hasFollowedCreatorAccount(target) {
+      const accountKey = getCreatorAccountKey(target);
+      if (!accountKey) return false;
       const actorId = getCurrentActorId();
-      const map = readOnceFollowMap();
-      const list = Array.isArray(map[actorId]) ? map[actorId].map(String) : [];
+      const map = readAccountFollowMap();
+      const followedAccounts = Array.isArray(map[actorId])
+        ? map[actorId].map((x) => String(x).trim().toLowerCase())
+        : [];
       const u = activeUser || getStoredUser();
-      const userFollowing = u && Array.isArray(u.following) ? u.following.map(String) : [];
-      return list.includes(String(targetKey)) || userFollowing.includes(String(targetKey));
+      const userFollowing = u && Array.isArray(u.following)
+        ? u.following.map((x) => String(x).trim().toLowerCase())
+        : [];
+      return followedAccounts.includes(accountKey) || userFollowing.includes(accountKey);
     }
 
-    function markGivenOnceFollow(targetKey) {
+    function markFollowedCreatorAccount(target) {
+      const accountKey = getCreatorAccountKey(target);
+      if (!accountKey) return;
       const actorId = getCurrentActorId();
-      const map = readOnceFollowMap();
-      const set = new Set(Array.isArray(map[actorId]) ? map[actorId].map(String) : []);
-      set.add(String(targetKey));
+      const map = readAccountFollowMap();
+      const set = new Set(
+        Array.isArray(map[actorId]) ? map[actorId].map((x) => String(x).trim().toLowerCase()) : []
+      );
+      set.add(accountKey);
       map[actorId] = [...set];
-      writeOnceFollowMap(map);
+      writeAccountFollowMap(map);
 
       const u = activeUser || getStoredUser();
       if (u) {
-        const fSet = new Set(Array.isArray(u.following) ? u.following.map(String) : []);
-        fSet.add(String(targetKey));
+        const fSet = new Set(
+          Array.isArray(u.following) ? u.following.map((x) => String(x).trim().toLowerCase()) : []
+        );
+        fSet.add(accountKey);
         const updated = { ...u, following: [...fSet] };
         activeUser = updated;
         setStoredUser(updated);
@@ -353,9 +374,8 @@
 
     function getFollowerCountForCreator(v) {
       const baseFollowers = Number(v.followersCount ?? v.followers ?? 0);
-      const followKey = String(v.userId || v.username || '');
-      const extraOne = followKey && hasGivenOnceFollow(followKey) ? 1 : 0;
-      return Math.max(0, baseFollowers) + extraOne;
+      const extraOneForAccount = hasFollowedCreatorAccount(v) ? 1 : 0;
+      return Math.max(0, baseFollowers) + extraOneForAccount;
     }
 
     function getSavedVolume() {
@@ -496,9 +516,9 @@
     function getFollowingSet() {
       const u = activeUser || getStoredUser();
       const arr = u && Array.isArray(u.following) ? u.following : [];
-      const map = readOnceFollowMap();
+      const map = readAccountFollowMap();
       const actorList = Array.isArray(map[getCurrentActorId()]) ? map[getCurrentActorId()] : [];
-      return new Set([...arr.map(String), ...actorList.map(String)]);
+      return new Set([...arr, ...actorList].map((x) => String(x).trim().toLowerCase()).filter(Boolean));
     }
 
     function openSheet(id) { document.getElementById(id).classList.add('open'); }
@@ -692,8 +712,8 @@
       const followingCount = getFollowingSet().size;
       const followersCount = Number(user.followersCount ?? user.followers ?? 0);
       const tier = getAccountSizeTier(followersCount);
-      const selfKey = String(user.id || user._id || user.username || 'self');
-      const alreadyFollowedSelfOnce = hasGivenOnceFollow(selfKey);
+      const accountKey = getCreatorAccountKey(user);
+      const alreadyFollowedAccount = hasFollowedCreatorAccount(user);
 
       profileScreen.innerHTML = `
         <div class="account-box">
@@ -713,8 +733,8 @@
           <div><div class="stat-num">${esc(tier.rank)}</div><div class="stat-lbl">Account Size</div></div>
         </div>
 
-        <button type="button" class="red-follow-btn ${alreadyFollowedSelfOnce ? 'followed' : ''}" id="profileFollowBtn" onclick="handleFollowTrigger('${esc(selfKey)}', event)">
-          ${alreadyFollowedSelfOnce ? 'Followed' : 'Follow'}
+        <button type="button" class="red-follow-btn ${alreadyFollowedAccount ? 'followed' : ''}" id="profileFollowBtn" onclick="handleFollowTrigger('${esc(accountKey)}', event)">
+          ${alreadyFollowedAccount ? 'Followed' : 'Follow'}
         </button>
 
         <div class="input-group">
@@ -812,26 +832,26 @@
       const now = Date.now();
       if (now - lastFollowTapAt < 250) return;
       lastFollowTapAt = now;
-      giveSingleFollow(targetKey);
+      giveAccountOnceFollow(targetKey);
     }
 
-    // চাপ দিলে ফাইল উইন্ডো নয়—শুধু ১টি ফলো যুক্ত হবে এবং বাটন সাদা হবে; দ্বিতীয়বার আর ফলো হবে না
-    async function giveSingleFollow(targetKey) {
+    // একজন ইউজার আরেকজন ইউজারের পুরো অ্যাকাউন্টে শুধু ১টি ফলো দিতে পারবে
+    async function giveAccountOnceFollow(targetKey) {
       if (!isAccountActive()) {
         showToast('ফলো দিতে আগে অ্যাকাউন্টে লগইন বা সাইন আপ করুন');
         openAccountSheet('signup');
         return;
       }
-      if (!targetKey) return;
+      const accountKey = getCreatorAccountKey(targetKey);
+      if (!accountKey) return;
 
-      const keyStr = String(targetKey);
-      if (hasGivenOnceFollow(keyStr)) {
-        showToast('একজন ইউজার শুধু ১টিই ফলো দিতে পারবে');
+      if (hasFollowedCreatorAccount(accountKey)) {
+        showToast('এই অ্যাকাউন্টে ইতিমধ্যে ১টি ফলো দেওয়া হয়েছে');
         return;
       }
 
-      markGivenOnceFollow(keyStr);
-      showToast('১টি ফলো যুক্ত হয়েছে');
+      markFollowedCreatorAccount(accountKey);
+      showToast('অ্যাকাউন্টে ১টি ফলো যুক্ত হয়েছে');
 
       if (profileScreen.classList.contains('active')) {
         renderOwnProfileScreen();
@@ -841,10 +861,10 @@
 
       if (getToken()) {
         try {
-          await fetch(`/api/users/${encodeURIComponent(keyStr)}/follow`, {
+          await fetch(`/api/users/${encodeURIComponent(accountKey)}/follow`, {
             method: 'POST',
             headers: authHeaders({ 'Content-Type': 'application/json' }),
-            body: JSON.stringify({ onceOnly: true })
+            body: JSON.stringify({ accountOnceOnly: true })
           });
         } catch {}
       }
@@ -1046,9 +1066,8 @@
 
       if (feedMode === 'following') {
         filtered = filtered.filter((v) => {
-          const uid = String(v.userId || '');
-          const uname = String(v.username || '');
-          return (uid && followingSet.has(uid)) || (uname && followingSet.has(uname));
+          const accKey = getCreatorAccountKey(v);
+          return Boolean(accKey && followingSet.has(accKey));
         });
       }
 
@@ -1084,20 +1103,20 @@
           ? `<img src="${myPic}" alt="Profile" />`
           : esc(String(v.username || 'U').charAt(0).toUpperCase());
 
-        const followKey = String(v.userId || v.username || '');
-        const alreadyFollowedOnce = Boolean(followKey && hasGivenOnceFollow(followKey));
+        const accountKey = getCreatorAccountKey(v);
+        const alreadyFollowedAccount = Boolean(accountKey && hasFollowedCreatorAccount(accountKey));
 
         return `
-          <section class="reel-item" data-id="${esc(v.id)}">
+          <section class="reel-item" data-id="${esc(v.id)}" data-account="${esc(accountKey)}">
             <video src="${esc(v.videoUrl)}" playsinline loop onclick="togglePlay(this)"></video>
             <div class="reel-scrim"></div>
             <div class="pause-indicator">▶</div>
             <div class="right-actions">
               <div class="creator-wrap">
                 <div class="creator-avatar" onclick="${isMine ? 'goProfile()' : ''}">${avatarHtml}</div>
-                ${!isMine && followKey ? `
-                  <button type="button" class="avatar-plus-badge ${alreadyFollowedOnce ? 'followed' : ''}" aria-label="ফলো করুন" onclick="handleFollowTrigger('${esc(followKey)}', event)">
-                    ${alreadyFollowedOnce ? '✓' : '+'}
+                ${!isMine && accountKey ? `
+                  <button type="button" class="avatar-plus-badge ${alreadyFollowedAccount ? 'followed' : ''}" aria-label="অ্যাকাউন্ট ফলো করুন" onclick="handleFollowTrigger('${esc(accountKey)}', event)">
+                    ${alreadyFollowedAccount ? '✓' : '+'}
                   </button>
                 ` : ''}
               </div>
@@ -1124,9 +1143,9 @@
             <div class="reel-meta">
               <div class="reel-handle-row">
                 <span class="reel-handle">@${esc(v.username)}</span>
-                ${!isMine && followKey ? `
-                  <button type="button" class="red-follow-pill ${alreadyFollowedOnce ? 'followed' : ''}" onclick="handleFollowTrigger('${esc(followKey)}', event)">
-                    ${alreadyFollowedOnce ? 'Followed' : 'Follow'}
+                ${!isMine && accountKey ? `
+                  <button type="button" class="red-follow-pill ${alreadyFollowedAccount ? 'followed' : ''}" onclick="handleFollowTrigger('${esc(accountKey)}', event)">
+                    ${alreadyFollowedAccount ? 'Followed' : 'Follow'}
                   </button>
                 ` : ''}
               </div>
