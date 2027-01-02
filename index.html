@@ -191,6 +191,7 @@
 
   <script>
     const TOKEN_KEY = 'bahid_reels_token';
+    const USER_KEY = 'bahid_reels_user_lock';
     const LIKED_KEY = 'bahid_reels_liked';
     const AVATAR_KEY = 'bahid_reels_avatar';
 
@@ -218,9 +219,7 @@
     function toggleSearchBar() {
       const wrap = document.getElementById('searchBarWrap');
       wrap.classList.toggle('open');
-      if (wrap.classList.contains('open')) {
-        document.getElementById('searchInput').focus();
-      }
+      if (wrap.classList.contains('open')) document.getElementById('searchInput').focus();
     }
 
     function handleSearchInput() {
@@ -237,6 +236,21 @@
 
     function getToken() { return localStorage.getItem(TOKEN_KEY) || ''; }
     function setToken(t) { t ? localStorage.setItem(TOKEN_KEY, t) : localStorage.removeItem(TOKEN_KEY); }
+
+    function getStoredUser() {
+      try {
+        const raw = localStorage.getItem(USER_KEY);
+        return raw ? JSON.parse(raw) : null;
+      } catch {
+        return null;
+      }
+    }
+
+    function setStoredUser(u) {
+      if (u) localStorage.setItem(USER_KEY, JSON.stringify(u));
+      else localStorage.removeItem(USER_KEY);
+    }
+
     function getAvatar() { return localStorage.getItem(AVATAR_KEY) || ''; }
     function setAvatar(d) { d ? localStorage.setItem(AVATAR_KEY, d) : localStorage.removeItem(AVATAR_KEY); }
 
@@ -287,29 +301,47 @@
     }
 
     function refreshHeader() {
-      signupPillBtn.classList.toggle('hidden', Boolean(activeUser));
+      const hasAccount = Boolean(activeUser || getStoredUser() || getToken());
+      signupPillBtn.classList.toggle('hidden', hasAccount);
     }
 
     async function loadUser() {
-      if (!getToken()) { activeUser = null; refreshHeader(); return; }
+      const cached = getStoredUser();
+      const token = getToken();
+      if (cached) {
+        activeUser = cached;
+      } else if (token) {
+        activeUser = { id: 'local_user', username: 'bahid_user', email: '', phone: '' };
+      } else {
+        activeUser = null;
+      }
+      refreshHeader();
+
+      if (!token) return;
       try {
         const res = await fetch('/api/auth/me', { headers: authHeaders() });
         if (res.ok) {
           const data = await res.json();
-          activeUser = data.user || null;
-          if (activeUser && activeUser.avatarUrl && !getAvatar()) setAvatar(activeUser.avatarUrl);
-        } else {
-          activeUser = null;
-          setToken('');
+          if (data.user) {
+            activeUser = { ...(activeUser || {}), ...data.user };
+            setStoredUser(activeUser);
+            if (data.user.avatarUrl && !getAvatar()) setAvatar(data.user.avatarUrl);
+          }
         }
-      } catch { activeUser = null; }
+      } catch {}
       refreshHeader();
     }
 
     function setSignupType(t) { signupContactType = t; openAccountSheet('signup'); }
 
     function openAccountSheet(mode = 'signup') {
-      if (activeUser) { renderProfile(); openSheet('accountSheet'); return; }
+      if (activeUser || getStoredUser()) {
+        if (!activeUser) activeUser = getStoredUser();
+        refreshHeader();
+        renderProfile();
+        openSheet('accountSheet');
+        return;
+      }
 
       if (mode === 'login') {
         document.getElementById('accountSheetTitle').textContent = 'লগইন করুন';
@@ -342,9 +374,10 @@
               })
             });
             const data = await res.json();
-            if (res.ok && data.token) {
-              setToken(data.token);
+            if (res.ok && data.user) {
+              if (data.token) setToken(data.token);
               activeUser = data.user;
+              setStoredUser(activeUser);
               refreshHeader();
               renderFeed(allVideos);
               setTimeout(renderProfile, 350);
@@ -397,9 +430,10 @@
             })
           });
           const data = await res.json();
-          if (res.ok && data.token && data.user) {
-            setToken(data.token);
+          if (res.ok && data.user) {
+            if (data.token) setToken(data.token);
             activeUser = data.user;
+            setStoredUser(activeUser);
             refreshHeader();
             renderFeed(allVideos);
             showToast('অ্যাকাউন্ট তৈরি হয়েছে!');
@@ -413,11 +447,14 @@
     }
 
     function renderProfile() {
-      if (!activeUser) { openAccountSheet('signup'); return; }
+      if (!activeUser && !getStoredUser()) { openAccountSheet('signup'); return; }
+      if (!activeUser) activeUser = getStoredUser();
+      refreshHeader();
+
       document.getElementById('accountSheetTitle').textContent = 'প্রোফাইল';
       const pic = getAvatar();
       const initial = String(activeUser.username || 'U').charAt(0).toUpperCase();
-      const info = activeUser.email || activeUser.phone || '';
+      const info = activeUser.email || activeUser.phone || 'অ্যাকাউন্ট সক্রিয়';
 
       document.getElementById('accountSheetBody').innerHTML = `
         <div class="account-box">
@@ -433,7 +470,6 @@
         </div>
         <button type="button" class="btn-primary" onclick="closeSheet('accountSheet'); openUploadSheet();">+ নতুন রিল পোস্ট করুন</button>
         <button type="button" class="btn-outline" onclick="closeSheet('accountSheet'); openChatSheet();">💬 চ্যাট</button>
-        <button type="button" class="btn-outline" onclick="logout()">লগ আউট</button>
         <div class="status-note" id="picNote"></div>
       `;
 
@@ -459,21 +495,13 @@
       });
     }
 
-    function logout() {
-      setToken('');
-      activeUser = null;
-      refreshHeader();
-      renderFeed(allVideos);
-      openAccountSheet('signup');
-    }
-
     async function openChatSheet() {
       if (chatPollTimer) { clearInterval(chatPollTimer); chatPollTimer = null; }
       selectedChatUser = null;
       document.getElementById('chatSheetTitle').textContent = 'চ্যাট';
       const body = document.getElementById('chatSheetBody');
 
-      if (!activeUser) {
+      if (!activeUser && !getStoredUser()) {
         body.innerHTML = `
           <div class="account-box"><div><div class="account-email">চ্যাট করতে আগে অ্যাকাউন্ট খুলুন।</div></div></div>
           <button type="button" class="btn-primary" onclick="closeChatSheet(); openAccountSheet('signup');">সাইন আপ করুন</button>
@@ -553,7 +581,7 @@
     }
 
     function openUploadSheet() {
-      if (!activeUser) { showToast('আগে অ্যাকাউন্ট খুলুন'); openAccountSheet('signup'); return; }
+      if (!activeUser && !getStoredUser()) { showToast('আগে অ্যাকাউন্ট খুলুন'); openAccountSheet('signup'); return; }
       document.getElementById('uploadNote').textContent = '';
       videoFileInputEl.value = '';
       videoFileInputEl.click();
@@ -686,7 +714,7 @@
 
     document.getElementById('uploadForm').addEventListener('submit', async (e) => {
       e.preventDefault();
-      if (!activeUser) { closeSheet('uploadSheet'); openAccountSheet('signup'); return; }
+      if (!activeUser && !getStoredUser()) { closeSheet('uploadSheet'); openAccountSheet('signup'); return; }
       const f = videoFileInputEl.files[0];
       if (!f) return;
       const fd = new FormData();
