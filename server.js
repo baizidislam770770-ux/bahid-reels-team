@@ -74,7 +74,6 @@ function buildHandle(email, phone) {
   return `${clean.slice(0, 14)}_${pin}`;
 }
 
-// কমিউনিটি গাইডলাইন যাচাই (প্রাথমিক কিওয়ার্ড ভিত্তিক)
 const BLOCKED_KEYWORDS = [
   'spam',
   'scam',
@@ -117,6 +116,7 @@ const userSchema = new mongoose.Schema(
 
 const videoSchema = new mongoose.Schema(
   {
+    userId: { type: String, default: '' },
     author: { type: String, required: true },
     username: { type: String, required: true },
     caption: { type: String, default: '' },
@@ -124,6 +124,7 @@ const videoSchema = new mongoose.Schema(
     publicId: { type: String, default: '' },
     duration: { type: Number, default: 0 },
     likes: { type: Number, default: 0 },
+    likedBy: { type: [String], default: [] },
     comments: { type: [String], default: [] },
     guidelineViolation: { type: Boolean, default: false },
     monetizationEligible: { type: Boolean, default: true },
@@ -148,7 +149,6 @@ const User = mongoose.models.User || mongoose.model('User', userSchema);
 const Video = mongoose.models.Video || mongoose.model('Video', videoSchema);
 const Message = mongoose.models.Message || mongoose.model('Message', messageSchema);
 
-// ১০ মিনিটের ভিডিওর জন্য বড় সাইজ সীমা
 const upload = multer({
   storage: multer.memoryStorage(),
   limits: { fileSize: 200 * 1024 * 1024 }
@@ -319,6 +319,38 @@ app.post('/api/auth/avatar', ensureDb, verifyToken, async (req, res) => {
   }
 });
 
+app.get('/api/my-videos', ensureDb, verifyToken, async (req, res) => {
+  try {
+    const myId = String(req.user.id);
+    const myUsername = String(req.user.username || '');
+    const docs = await Video.find({
+      $or: [{ userId: myId }, { username: myUsername }]
+    }).sort({ createdAt: -1 });
+
+    return res.json({
+      videos: docs.map((d) => ({
+        id: String(d._id),
+        userId: d.userId || '',
+        author: d.author,
+        username: d.username,
+        caption: d.caption,
+        videoUrl: d.videoUrl,
+        duration: d.duration || 0,
+        likes: Array.isArray(d.likedBy) ? d.likedBy.length : d.likes || 0,
+        comments: Array.isArray(d.comments) ? d.comments : [],
+        guidelineViolation: Boolean(d.guidelineViolation),
+        monetizationEligible: d.monetizationEligible !== false,
+        guidelineNotice:
+          d.guidelineNotice ||
+          'কমিউনিটি গাইডলাইন অনুযায়ী সঠিক রয়েছে; ভিডিওটি মনিটাইজেশনের জন্য যোগ্য।'
+      }))
+    });
+  } catch (err) {
+    console.error(err);
+    return res.status(500).json({ message: 'নিজের ভিডিওগুলো লোড করা যায়নি।' });
+  }
+});
+
 app.get('/videos', async (req, res) => {
   if (!dbReady || mongoose.connection.readyState !== 1) {
     return res.json([]);
@@ -328,12 +360,14 @@ app.get('/videos', async (req, res) => {
     return res.json(
       docs.map((d) => ({
         id: String(d._id),
+        userId: d.userId || '',
         author: d.author,
         username: d.username,
         caption: d.caption,
         videoUrl: d.videoUrl,
         duration: d.duration || 0,
-        likes: d.likes || 0,
+        likes: Array.isArray(d.likedBy) ? d.likedBy.length : d.likes || 0,
+        likedBy: Array.isArray(d.likedBy) ? d.likedBy : [],
         comments: Array.isArray(d.comments) ? d.comments : [],
         guidelineViolation: Boolean(d.guidelineViolation),
         monetizationEligible: d.monetizationEligible !== false,
@@ -381,6 +415,7 @@ app.post('/upload', ensureDb, verifyToken, upload.single('video'), async (req, r
 
     const name = req.user.username || 'bahid_reels';
     const created = await Video.create({
+      userId: String(req.user.id || ''),
       author: name,
       username: name,
       caption: captionText,
@@ -401,6 +436,7 @@ app.post('/upload', ensureDb, verifyToken, upload.single('video'), async (req, r
       },
       video: {
         id: String(created._id),
+        userId: created.userId,
         author: created.author,
         username: created.username,
         caption: created.caption,
@@ -461,20 +497,36 @@ app.post('/videos/:id/guideline-check', ensureDb, verifyToken, async (req, res) 
   }
 });
 
-app.post('/videos/:id/like', ensureDb, async (req, res) => {
+// প্রতি ইউজারের জন্য শুধু ১টি লাইক
+app.post('/videos/:id/like', ensureDb, verifyToken, async (req, res) => {
   try {
-    const step = req.body.action === 'unlike' ? -1 : 1;
-    const updated = await Video.findByIdAndUpdate(
-      req.params.id,
-      { $inc: { likes: step } },
-      { new: true }
-    );
-    if (!updated) return res.status(404).json({ message: 'ভিডিও পাওয়া যায়নি।' });
-    if (updated.likes < 0) {
-      updated.likes = 0;
-      await updated.save();
+    const userId = String(req.user.id);
+    const doc = await Video.findById(req.params.id);
+    if (!doc) return res.status(404).json({ message: 'ভিডিও পাওয়া যায়নি।' });
+
+    const currentLikedBy = Array.isArray(doc.likedBy) ? [...doc.likedBy] : [];
+    const alreadyLiked = currentLikedBy.includes(userId);
+
+    let updatedLikedBy;
+    let liked;
+
+    if (req.body.action === 'unlike' || alreadyLiked) {
+      updatedLikedBy = currentLikedBy.filter((id) => id !== userId);
+      liked = false;
+    } else {
+      updatedLikedBy = [...currentLikedBy, userId];
+      liked = true;
     }
-    return res.json({ status: 'ok', likes: updated.likes });
+
+    doc.likedBy = updatedLikedBy;
+    doc.likes = updatedLikedBy.length;
+    await doc.save();
+
+    return res.json({
+      status: 'ok',
+      liked,
+      likes: doc.likes
+    });
   } catch (err) {
     console.error(err);
     return res.status(500).json({ message: 'লাইক আপডেট করা যায়নি।' });
