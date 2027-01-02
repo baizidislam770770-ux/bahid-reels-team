@@ -34,12 +34,12 @@
     .pause-indicator { position: absolute; z-index: 12; width: 68px; height: 68px; border-radius: 50%; background: rgba(0,0,0,0.58); font-size: 26px; display: none; align-items: center; justify-content: center; pointer-events: none; }
     .reel-item.paused .pause-indicator { display: flex; }
 
-    .right-actions { position: absolute; right: 12px; bottom: 82px; z-index: 20; display: flex; flex-direction: column; align-items: center; gap: 11px; }
-    .creator-wrap { position: relative; display: flex; flex-direction: column; align-items: center; }
-    .creator-avatar { width: 46px; height: 46px; border-radius: 50%; border: 2px solid #fff; background: linear-gradient(135deg, #fe2c55, #25f4ee); color: #000; font-weight: 900; font-size: 16px; display: flex; align-items: center; justify-content: center; overflow: hidden; cursor: pointer; }
+    .right-actions { position: absolute; right: 12px; bottom: 84px; z-index: 20; display: flex; flex-direction: column; align-items: center; gap: 11px; }
+    .creator-wrap { position: relative; display: flex; flex-direction: column; align-items: center; margin-bottom: 4px; }
+    .creator-avatar { width: 48px; height: 48px; border-radius: 50%; border: 2px solid #fff; background: linear-gradient(135deg, #fe2c55, #25f4ee); color: #000; font-weight: 900; font-size: 16px; display: flex; align-items: center; justify-content: center; overflow: hidden; cursor: pointer; }
     .creator-avatar img { width: 100%; height: 100%; object-fit: cover; }
-    .follow-action-btn { margin-top: 5px; padding: 3px 9px; border-radius: 999px; border: 1px solid rgba(255,255,255,0.28); background: #fe2c55; color: #fff; font-size: 10.5px; font-weight: 800; cursor: pointer; }
-    .follow-action-btn.following { background: #18222a; border-color: #25f4ee; color: #25f4ee; }
+    .avatar-plus-badge { position: relative; margin-top: -10px; width: 22px; height: 22px; border-radius: 50%; border: 2px solid #000; background: #fe2c55; color: #fff; font-size: 14px; font-weight: 900; line-height: 1; display: flex; align-items: center; justify-content: center; cursor: pointer; }
+    .avatar-plus-badge.following { background: #25f4ee; color: #000; font-size: 12px; }
 
     .action-wrap { display: flex; flex-direction: column; align-items: center; gap: 2px; }
     .action-btn { width: 42px; height: 42px; border-radius: 50%; border: none; background: rgba(0,0,0,0.5); color: #fff; font-size: 19px; display: flex; align-items: center; justify-content: center; cursor: pointer; }
@@ -57,11 +57,11 @@
     .vol-slider { width: 110px; accent-color: #25f4ee; height: 4px; cursor: pointer; }
     .play-state-hint { margin-left: auto; font-size: 11px; color: rgba(255,255,255,0.8); font-weight: 600; }
 
-    .reel-meta { position: absolute; left: 14px; right: 76px; bottom: 82px; z-index: 20; }
+    .reel-meta { position: absolute; left: 14px; right: 76px; bottom: 84px; z-index: 20; }
     .reel-handle-row { display: flex; align-items: center; gap: 8px; margin-bottom: 5px; flex-wrap: wrap; }
     .reel-handle { font-size: 15px; font-weight: 700; }
-    .inline-follow-btn { padding: 2px 9px; border-radius: 999px; border: 1px solid rgba(255,255,255,0.3); background: rgba(254,44,85,0.9); color: #fff; font-size: 11px; font-weight: 700; cursor: pointer; }
-    .inline-follow-btn.following { background: rgba(255,255,255,0.18); color: #25f4ee; border-color: #25f4ee; }
+    .inline-follow-btn { padding: 3px 10px; border-radius: 999px; border: 1px solid rgba(255,255,255,0.3); background: #fe2c55; color: #fff; font-size: 11px; font-weight: 800; cursor: pointer; }
+    .inline-follow-btn.following { background: rgba(24,34,42,0.9); color: #25f4ee; border-color: #25f4ee; }
     .reel-desc { font-size: 14px; line-height: 1.4; word-break: break-word; }
     .sound-tag { margin-top: 6px; font-size: 12px; color: rgba(255,255,255,0.85); }
     .empty-feed { height: 100%; display: flex; flex-direction: column; align-items: center; justify-content: center; padding: 24px; text-align: center; gap: 14px; color: #a1a1aa; }
@@ -255,6 +255,7 @@
     let selectedChatUser = null;
     let chatPollTimer = null;
     let signupContactType = 'email';
+    let followInFlight = false;
 
     const reelsFeed = document.getElementById('reelsFeed');
     const profileScreen = document.getElementById('profileScreen');
@@ -394,6 +395,10 @@
       u ? localStorage.setItem(USER_KEY, JSON.stringify(u)) : localStorage.removeItem(USER_KEY);
     }
 
+    function isAccountActive() {
+      return Boolean((activeUser && (activeUser.id || activeUser._id || activeUser.username || activeUser.email || activeUser.phone)) || getStoredUser() || getToken());
+    }
+
     function getAvatar() { return localStorage.getItem(AVATAR_KEY) || ''; }
     function setAvatar(d) { d ? localStorage.setItem(AVATAR_KEY, d) : localStorage.removeItem(AVATAR_KEY); }
 
@@ -449,7 +454,7 @@
     }
 
     function goProfile() {
-      if (!activeUser && !getStoredUser() && !getToken()) {
+      if (!isAccountActive()) {
         openAccountSheet('signup');
         return;
       }
@@ -464,8 +469,7 @@
     }
 
     function refreshHeader() {
-      const hasAccount = Boolean(activeUser || getStoredUser() || getToken());
-      signupPillBtn.classList.toggle('hidden', hasAccount);
+      signupPillBtn.classList.toggle('hidden', isAccountActive());
     }
 
     async function loadUser() {
@@ -706,47 +710,52 @@
       }
     }
 
-    async function toggleFollow(targetKey, btnEl) {
-      if (!getToken()) {
-        showToast('ফলো করতে আগে লগইন করুন');
+    // এক অ্যাকাউন্ট থেকে আরেক ইউজারকে শুধু একবার ফলো দেওয়ার যুক্তি (শুধু একটিভ অ্যাকাউন্টে)
+    async function toggleFollow(targetKey) {
+      if (!isAccountActive()) {
+        showToast('ফলো দিতে আগে অ্যাকাউন্টে লগইন বা সাইন আপ করুন');
         openAccountSheet('signup');
         return;
       }
-      if (!targetKey || !btnEl || btnEl.disabled) return;
-      btnEl.disabled = true;
+      if (!targetKey || followInFlight) return;
+      followInFlight = true;
 
       const baseUser = activeUser || getStoredUser() || {};
-      const currentSet = getFollowingSet();
+      const currentSet = new Set(Array.isArray(baseUser.following) ? baseUser.following.map(String) : []);
       const keyStr = String(targetKey);
+      const alreadyFollowing = currentSet.has(keyStr);
 
       try {
-        const res = await fetch(`/api/users/${encodeURIComponent(keyStr)}/follow`, {
-          method: 'POST',
-          headers: authHeaders({ 'Content-Type': 'application/json' }),
-          body: JSON.stringify({})
-        });
-        const data = await res.json();
-        if (res.ok && Array.isArray(data.followingIds)) {
-          const nextFollowing = data.followingIds.map(String);
-          activeUser = { ...baseUser, following: nextFollowing };
-          setStoredUser(activeUser);
-          showToast(data.following ? 'ফলো করা হয়েছে' : 'আনফলো করা হয়েছে');
-          renderFeed(allVideos);
-          return;
+        if (getToken()) {
+          const res = await fetch(`/api/users/${encodeURIComponent(keyStr)}/follow`, {
+            method: 'POST',
+            headers: authHeaders({ 'Content-Type': 'application/json' }),
+            body: JSON.stringify({})
+          });
+          const data = await res.json();
+          if (res.ok && Array.isArray(data.followingIds)) {
+            const nextFollowing = [...new Set(data.followingIds.map(String))];
+            activeUser = { ...baseUser, following: nextFollowing };
+            setStoredUser(activeUser);
+            showToast(data.following ? 'একবার ফলো করা হয়েছে' : 'আনফলো করা হয়েছে');
+            renderFeed(allVideos);
+            followInFlight = false;
+            return;
+          }
         }
       } catch {}
 
-      if (currentSet.has(keyStr)) {
+      if (alreadyFollowing) {
         currentSet.delete(keyStr);
         showToast('আনফলো করা হয়েছে');
       } else {
         currentSet.add(keyStr);
-        showToast('ফলো করা হয়েছে');
+        showToast('একবার ফলো করা হয়েছে');
       }
       activeUser = { ...baseUser, following: [...currentSet] };
       setStoredUser(activeUser);
       renderFeed(allVideos);
-      btnEl.disabled = false;
+      followInFlight = false;
     }
 
     async function openChatSheet() {
@@ -755,7 +764,7 @@
       document.getElementById('chatSheetTitle').textContent = 'চ্যাট';
       const body = document.getElementById('chatSheetBody');
 
-      if (!activeUser && !getStoredUser() && !getToken()) {
+      if (!isAccountActive()) {
         body.innerHTML = `
           <div class="account-box"><div><div class="account-email">চ্যাট করতে আগে অ্যাকাউন্ট খুলুন।</div></div></div>
           <button type="button" class="btn-primary" onclick="closeChatSheet(); openAccountSheet('signup');">সাইন আপ করুন</button>
@@ -835,7 +844,7 @@
     }
 
     function openUploadSheet() {
-      if (!activeUser && !getStoredUser() && !getToken()) {
+      if (!isAccountActive()) {
         showToast('আগে অ্যাকাউন্ট খুলুন');
         openAccountSheet('signup');
         return;
@@ -984,8 +993,10 @@
           : esc(String(v.username || 'U').charAt(0).toUpperCase());
 
         const followKey = String(v.userId || v.username || '');
-        const isFollowingCreator = (v.userId && followingSet.has(String(v.userId))) ||
-          (v.username && followingSet.has(String(v.username)));
+        const isFollowingCreator = Boolean(
+          (v.userId && followingSet.has(String(v.userId))) ||
+          (v.username && followingSet.has(String(v.username)))
+        );
 
         return `
           <section class="reel-item" data-id="${esc(v.id)}">
@@ -996,8 +1007,8 @@
               <div class="creator-wrap">
                 <div class="creator-avatar" onclick="${isMine ? 'goProfile()' : ''}">${avatarHtml}</div>
                 ${!isMine && followKey ? `
-                  <button type="button" class="follow-action-btn ${isFollowingCreator ? 'following' : ''}" onclick="toggleFollow('${esc(followKey)}', this)">
-                    ${isFollowingCreator ? 'Following ✓' : '+ Follow'}
+                  <button type="button" class="avatar-plus-badge ${isFollowingCreator ? 'following' : ''}" aria-label="ফলো করুন" onclick="toggleFollow('${esc(followKey)}')">
+                    ${isFollowingCreator ? '✓' : '+'}
                   </button>
                 ` : ''}
               </div>
@@ -1025,7 +1036,7 @@
               <div class="reel-handle-row">
                 <span class="reel-handle">@${esc(v.username)}</span>
                 ${!isMine && followKey ? `
-                  <button type="button" class="inline-follow-btn ${isFollowingCreator ? 'following' : ''}" onclick="toggleFollow('${esc(followKey)}', this)">
+                  <button type="button" class="inline-follow-btn ${isFollowingCreator ? 'following' : ''}" onclick="toggleFollow('${esc(followKey)}')">
                     ${isFollowingCreator ? 'Following' : 'Follow'}
                   </button>
                 ` : ''}
@@ -1104,7 +1115,7 @@
     }
 
     async function toggleLike(videoId, btnEl) {
-      if (!getToken()) {
+      if (!isAccountActive()) {
         showToast('লাইক দিতে আগে লগইন করুন');
         openAccountSheet('signup');
         return;
