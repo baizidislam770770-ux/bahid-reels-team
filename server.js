@@ -74,7 +74,7 @@ function buildHandle(email, phone) {
   return `${clean.slice(0, 14)}_${pin}`;
 }
 
-// প্রাথমিক কমিউনিটি গাইডলাইন যাচাই ফাংশন (ক্যাপশন বা নির্দিষ্ট শব্দের ওপর ভিত্তি করে)
+// কমিউনিটি গাইডলাইন যাচাই (প্রাথমিক কিওয়ার্ড ভিত্তিক)
 const BLOCKED_KEYWORDS = [
   'spam',
   'scam',
@@ -122,6 +122,7 @@ const videoSchema = new mongoose.Schema(
     caption: { type: String, default: '' },
     videoUrl: { type: String, required: true },
     publicId: { type: String, default: '' },
+    duration: { type: Number, default: 0 },
     likes: { type: Number, default: 0 },
     comments: { type: [String], default: [] },
     guidelineViolation: { type: Boolean, default: false },
@@ -147,6 +148,7 @@ const User = mongoose.models.User || mongoose.model('User', userSchema);
 const Video = mongoose.models.Video || mongoose.model('Video', videoSchema);
 const Message = mongoose.models.Message || mongoose.model('Message', messageSchema);
 
+// ১০ মিনিটের ভিডিওর জন্য বড় সাইজ সীমা
 const upload = multer({
   storage: multer.memoryStorage(),
   limits: { fileSize: 200 * 1024 * 1024 }
@@ -330,6 +332,7 @@ app.get('/videos', async (req, res) => {
         username: d.username,
         caption: d.caption,
         videoUrl: d.videoUrl,
+        duration: d.duration || 0,
         likes: d.likes || 0,
         comments: Array.isArray(d.comments) ? d.comments : [],
         guidelineViolation: Boolean(d.guidelineViolation),
@@ -366,6 +369,16 @@ app.post('/upload', ensureDb, verifyToken, upload.single('video'), async (req, r
       stream.end(req.file.buffer);
     });
 
+    const videoDuration = Number(uploadResult.duration || 0);
+    if (videoDuration > 600) {
+      if (uploadResult.public_id) {
+        await cloudinary.uploader.destroy(uploadResult.public_id, { resource_type: 'video' }).catch(() => {});
+      }
+      return res.status(400).json({
+        message: 'ভিডিওটি ১০ মিনিটের (৬০০ সেকেন্ডের) বেশি হয়ে গেছে। সর্বোচ্চ ১০ মিনিটের ভিডিও আপলোড করা যাবে।'
+      });
+    }
+
     const name = req.user.username || 'bahid_reels';
     const created = await Video.create({
       author: name,
@@ -373,6 +386,7 @@ app.post('/upload', ensureDb, verifyToken, upload.single('video'), async (req, r
       caption: captionText,
       videoUrl: uploadResult.secure_url,
       publicId: uploadResult.public_id || '',
+      duration: videoDuration,
       guidelineViolation: guidelineCheck.violated,
       monetizationEligible: guidelineCheck.monetizationEligible,
       guidelineNotice: guidelineCheck.reason
@@ -391,6 +405,7 @@ app.post('/upload', ensureDb, verifyToken, upload.single('video'), async (req, r
         username: created.username,
         caption: created.caption,
         videoUrl: created.videoUrl,
+        duration: created.duration,
         likes: created.likes,
         comments: created.comments,
         guidelineViolation: created.guidelineViolation,
@@ -407,7 +422,6 @@ app.post('/upload', ensureDb, verifyToken, upload.single('video'), async (req, r
   }
 });
 
-// কোনো ভিডিওতে গাইডলাইন লঙ্ঘন ফ্ল্যাগ বা মনিটাইজেশন স্ট্যাটাস আপডেট করার এন্ডপয়েন্ট
 app.post('/videos/:id/guideline-check', ensureDb, verifyToken, async (req, res) => {
   try {
     const violated = Boolean(req.body.violated);
