@@ -38,9 +38,9 @@
     .creator-avatar { width: 48px; height: 48px; border-radius: 50%; border: 2px solid #fff; background: linear-gradient(135deg, #fe2c55, #25f4ee); color: #000; font-weight: 900; font-size: 16px; display: flex; align-items: center; justify-content: center; overflow: hidden; cursor: pointer; }
     .creator-avatar img { width: 100%; height: 100%; object-fit: cover; }
 
-    /* উপরের আঙ্গুলের জায়গা: প্রোফাইল ছবির নিচে ছোট্ট লাল + বাটন */
+    /* প্রোফাইল ছবির নিচে ছোট্ট লাল + বাটন; ফলো দিলে সাদা হয় */
     .avatar-plus-badge { position: relative; margin-top: -10px; z-index: 35; width: 22px; height: 22px; border-radius: 50%; border: 2px solid #000; background: #fe2c55; color: #fff; font-size: 14px; font-weight: 900; line-height: 1; display: flex; align-items: center; justify-content: center; cursor: pointer; touch-action: manipulation; }
-    .avatar-plus-badge.followed { background: #262626; border-color: #fff; color: #fff; font-size: 11px; }
+    .avatar-plus-badge.followed { background: #fff; color: #000; border-color: #fff; font-size: 12px; }
 
     .action-wrap { display: flex; flex-direction: column; align-items: center; gap: 2px; }
     .action-btn { width: 40px; height: 40px; border-radius: 50%; border: none; background: rgba(0,0,0,0.35); color: #fff; font-size: 22px; display: flex; align-items: center; justify-content: center; cursor: pointer; }
@@ -53,9 +53,9 @@
     .reel-handle-row { display: flex; align-items: center; gap: 8px; margin-bottom: 5px; flex-wrap: wrap; }
     .reel-handle { font-size: 15.5px; font-weight: 800; }
 
-    /* নিচের আঙ্গুলের জায়গা: শুধু লাল কালার Follow বাটন */
+    /* ফলো বাটন: শুরুতে লাল, চাপ দিলে সাদা হয়ে যায় */
     .red-follow-pill { padding: 4px 12px; border-radius: 6px; border: none; background: #fe2c55; color: #fff; font-size: 12px; font-weight: 800; cursor: pointer; touch-action: manipulation; }
-    .red-follow-pill.followed { background: #333; color: #fff; opacity: 0.9; }
+    .red-follow-pill.followed { background: #fff; color: #000; }
 
     .reel-desc { font-size: 14px; line-height: 1.38; word-break: break-word; }
     .sound-tag { margin-top: 6px; font-size: 12px; color: rgba(255,255,255,0.86); }
@@ -81,7 +81,10 @@
     .stats-strip { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; background: #161b20; border-radius: 12px; padding: 10px; margin-bottom: 12px; text-align: center; }
     .stat-num { font-size: 15px; font-weight: 800; color: #fff; }
     .stat-lbl { font-size: 11px; color: #aebac1; }
+
+    /* প্রোফাইলের Follow বাটন: চাপ দিলে সাদা হয়ে যায়, ফাইল উইন্ডো খোলে না */
     .red-follow-btn { width: 100%; padding: 11px 14px; border-radius: 8px; border: none; background: #fe2c55; color: #fff; font-size: 14px; font-weight: 800; cursor: pointer; margin-bottom: 10px; touch-action: manipulation; }
+    .red-follow-btn.followed { background: #fff; color: #000; }
 
     .profile-actions { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-bottom: 14px; }
     .profile-tabs { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-bottom: 10px; }
@@ -689,6 +692,8 @@
       const followingCount = getFollowingSet().size;
       const followersCount = Number(user.followersCount ?? user.followers ?? 0);
       const tier = getAccountSizeTier(followersCount);
+      const selfKey = String(user.id || user._id || user.username || 'self');
+      const alreadyFollowedSelfOnce = hasGivenOnceFollow(selfKey);
 
       profileScreen.innerHTML = `
         <div class="account-box">
@@ -708,7 +713,9 @@
           <div><div class="stat-num">${esc(tier.rank)}</div><div class="stat-lbl">Account Size</div></div>
         </div>
 
-        <button type="button" class="red-follow-btn" onclick="openUploadSheet()">Follow</button>
+        <button type="button" class="red-follow-btn ${alreadyFollowedSelfOnce ? 'followed' : ''}" id="profileFollowBtn" onclick="handleFollowTrigger('${esc(selfKey)}', event)">
+          ${alreadyFollowedSelfOnce ? 'Followed' : 'Follow'}
+        </button>
 
         <div class="input-group">
           <label for="avatarInput">প্রোফাইল ছবি বদলান</label>
@@ -808,7 +815,7 @@
       giveSingleFollow(targetKey);
     }
 
-    // একজন আরেকজনকে শুধু একবার ফলো দিতে পারবে; কোনোভাবেই একাধিক ফলো যোগ হবে না
+    // চাপ দিলে ফাইল উইন্ডো নয়—শুধু ১টি ফলো যুক্ত হবে এবং বাটন সাদা হবে; দ্বিতীয়বার আর ফলো হবে না
     async function giveSingleFollow(targetKey) {
       if (!isAccountActive()) {
         showToast('ফলো দিতে আগে অ্যাকাউন্টে লগইন বা সাইন আপ করুন');
@@ -819,13 +826,18 @@
 
       const keyStr = String(targetKey);
       if (hasGivenOnceFollow(keyStr)) {
-        showToast('একজন আরেকজনকে শুধু একবারই ফলো দিতে পারবে');
+        showToast('একজন ইউজার শুধু ১টিই ফলো দিতে পারবে');
         return;
       }
 
       markGivenOnceFollow(keyStr);
-      showToast('ফলো দেওয়া হয়েছে');
-      renderFeed(allVideos);
+      showToast('১টি ফলো যুক্ত হয়েছে');
+
+      if (profileScreen.classList.contains('active')) {
+        renderOwnProfileScreen();
+      } else {
+        renderFeed(allVideos);
+      }
 
       if (getToken()) {
         try {
