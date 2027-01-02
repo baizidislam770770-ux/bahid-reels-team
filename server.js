@@ -41,7 +41,6 @@ mongoose.connection.on('disconnected', () => {
   isDbConnected = false;
 });
 
-// ডাটাবেস সংযোগ না থাকলে সাময়িক মেমোরি স্টোরেজ (যাতে অ্যাকাউন্ট খোলা আটকে না যায়)
 const memoryUsers = [];
 const memoryVideos = [];
 const memoryMessages = [];
@@ -168,7 +167,6 @@ app.post('/api/auth/signup', async (req, res) => {
       });
     }
 
-    // MongoDB যুক্ত না থাকলে বা ডাউন থাকলে ফলব্যাক
     const memExists = memoryUsers.find(
       (u) => (email && u.email === email) || (phone && u.phone === phone)
     );
