@@ -358,7 +358,7 @@ app.post('/upload', ensureDb, verifyToken, upload.single('video'), async (req, r
     const guidelineCheck = checkCommunityGuidelines(captionText);
 
     const uploadResult = await new Promise((resolve, reject) => {
-      const stream = cloudinary.uploader.upload_large(
+      const stream = cloudinary.uploader.upload_stream(
         {
           resource_type: 'video',
           folder: 'bahid_reels',
