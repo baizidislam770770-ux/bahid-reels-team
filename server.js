@@ -74,6 +74,36 @@ function buildHandle(email, phone) {
   return `${clean.slice(0, 14)}_${pin}`;
 }
 
+// প্রাথমিক কমিউনিটি গাইডলাইন যাচাই ফাংশন (ক্যাপশন বা নির্দিষ্ট শব্দের ওপর ভিত্তি করে)
+const BLOCKED_KEYWORDS = [
+  'spam',
+  'scam',
+  'fake giveaway',
+  'স্প্যাম',
+  'স্ক্যাম'
+];
+
+function checkCommunityGuidelines(captionText = '') {
+  const normalized = String(captionText || '').toLowerCase();
+  const matched = BLOCKED_KEYWORDS.filter((word) => normalized.includes(word.toLowerCase()));
+
+  if (matched.length > 0) {
+    return {
+      violated: true,
+      monetizationEligible: false,
+      reason: 'কমিউনিটি গাইডলাইন ভঙ্গ করা হয়েছে। এই ভিডিওর জন্য কোনো মনিটাইজেশন দেওয়া হবে না।',
+      matchedKeywords: matched
+    };
+  }
+
+  return {
+    violated: false,
+    monetizationEligible: true,
+    reason: 'কমিউনিটি গাইডলাইন অনুযায়ী সঠিক রয়েছে; ভিডিওটি মনিটাইজেশনের জন্য যোগ্য।',
+    matchedKeywords: []
+  };
+}
+
 const userSchema = new mongoose.Schema(
   {
     username: { type: String, required: true, unique: true, trim: true },
@@ -93,7 +123,13 @@ const videoSchema = new mongoose.Schema(
     videoUrl: { type: String, required: true },
     publicId: { type: String, default: '' },
     likes: { type: Number, default: 0 },
-    comments: { type: [String], default: [] }
+    comments: { type: [String], default: [] },
+    guidelineViolation: { type: Boolean, default: false },
+    monetizationEligible: { type: Boolean, default: true },
+    guidelineNotice: {
+      type: String,
+      default: 'কমিউনিটি গাইডলাইন অনুযায়ী সঠিক রয়েছে; ভিডিওটি মনিটাইজেশনের জন্য যোগ্য।'
+    }
   },
   { timestamps: true }
 );
@@ -113,7 +149,7 @@ const Message = mongoose.models.Message || mongoose.model('Message', messageSche
 
 const upload = multer({
   storage: multer.memoryStorage(),
-  limits: { fileSize: 100 * 1024 * 1024 }
+  limits: { fileSize: 200 * 1024 * 1024 }
 });
 
 function verifyToken(req, res, next) {
@@ -295,7 +331,12 @@ app.get('/videos', async (req, res) => {
         caption: d.caption,
         videoUrl: d.videoUrl,
         likes: d.likes || 0,
-        comments: Array.isArray(d.comments) ? d.comments : []
+        comments: Array.isArray(d.comments) ? d.comments : [],
+        guidelineViolation: Boolean(d.guidelineViolation),
+        monetizationEligible: d.monetizationEligible !== false,
+        guidelineNotice:
+          d.guidelineNotice ||
+          'কমিউনিটি গাইডলাইন অনুযায়ী সঠিক রয়েছে; ভিডিওটি মনিটাইজেশনের জন্য যোগ্য।'
       }))
     );
   } catch (err) {
@@ -310,9 +351,16 @@ app.post('/upload', ensureDb, verifyToken, upload.single('video'), async (req, r
       return res.status(400).json({ message: 'ভিডিও ফাইল পাওয়া যায়নি।' });
     }
 
+    const captionText = String(req.body.caption || '').trim();
+    const guidelineCheck = checkCommunityGuidelines(captionText);
+
     const uploadResult = await new Promise((resolve, reject) => {
-      const stream = cloudinary.uploader.upload_stream(
-        { resource_type: 'video', folder: 'bahid_reels' },
+      const stream = cloudinary.uploader.upload_large(
+        {
+          resource_type: 'video',
+          folder: 'bahid_reels',
+          chunk_size: 6000000
+        },
         (error, result) => (error ? reject(error) : resolve(result))
       );
       stream.end(req.file.buffer);
@@ -322,13 +370,21 @@ app.post('/upload', ensureDb, verifyToken, upload.single('video'), async (req, r
     const created = await Video.create({
       author: name,
       username: name,
-      caption: String(req.body.caption || '').trim(),
+      caption: captionText,
       videoUrl: uploadResult.secure_url,
-      publicId: uploadResult.public_id || ''
+      publicId: uploadResult.public_id || '',
+      guidelineViolation: guidelineCheck.violated,
+      monetizationEligible: guidelineCheck.monetizationEligible,
+      guidelineNotice: guidelineCheck.reason
     });
 
     return res.status(201).json({
       status: 'ok',
+      guidelineStatus: {
+        violated: created.guidelineViolation,
+        monetizationEligible: created.monetizationEligible,
+        notice: created.guidelineNotice
+      },
       video: {
         id: String(created._id),
         author: created.author,
@@ -336,12 +392,58 @@ app.post('/upload', ensureDb, verifyToken, upload.single('video'), async (req, r
         caption: created.caption,
         videoUrl: created.videoUrl,
         likes: created.likes,
-        comments: created.comments
+        comments: created.comments,
+        guidelineViolation: created.guidelineViolation,
+        monetizationEligible: created.monetizationEligible,
+        guidelineNotice: created.guidelineNotice
+      }
+    });
+  } catch (err) {
+    if (err && err.code === 'LIMIT_FILE_SIZE') {
+      return res.status(413).json({ message: 'ভিডিও ফাইলের সাইজ ২০০ MB-এর বেশি হয়ে গেছে।' });
+    }
+    console.error('Upload error:', err);
+    return res.status(500).json({ message: 'ভিডিও আপলোড করা যায়নি।' });
+  }
+});
+
+// কোনো ভিডিওতে গাইডলাইন লঙ্ঘন ফ্ল্যাগ বা মনিটাইজেশন স্ট্যাটাস আপডেট করার এন্ডপয়েন্ট
+app.post('/videos/:id/guideline-check', ensureDb, verifyToken, async (req, res) => {
+  try {
+    const violated = Boolean(req.body.violated);
+    const customReason = String(req.body.reason || '').trim();
+
+    const monetizationEligible = !violated;
+    const guidelineNotice = violated
+      ? customReason || 'কমিউনিটি গাইডলাইন ভঙ্গ করা হয়েছে। এই ভিডিওর জন্য কোনো মনিটাইজেশন দেওয়া হবে না।'
+      : customReason || 'কমিউনিটি গাইডলাইন অনুযায়ী সঠিক রয়েছে; ভিডিওটি মনিটাইজেশনের জন্য যোগ্য।';
+
+    const updated = await Video.findByIdAndUpdate(
+      req.params.id,
+      {
+        guidelineViolation: violated,
+        monetizationEligible,
+        guidelineNotice
+      },
+      { new: true }
+    );
+
+    if (!updated) {
+      return res.status(404).json({ message: 'ভিডিও পাওয়া যায়নি।' });
+    }
+
+    return res.json({
+      status: 'ok',
+      video: {
+        id: String(updated._id),
+        guidelineViolation: updated.guidelineViolation,
+        monetizationEligible: updated.monetizationEligible,
+        guidelineNotice: updated.guidelineNotice
       }
     });
   } catch (err) {
     console.error(err);
-    return res.status(500).json({ message: 'ভিডিও আপলোড করা যায়নি।' });
+    return res.status(500).json({ message: 'গাইডলাইন স্ট্যাটাস আপডেট করা যায়নি।' });
   }
 });
 
@@ -440,6 +542,9 @@ app.get('/api/messages/:otherUserId', ensureDb, verifyToken, async (req, res) =>
   }
 });
 
-app.listen(PORT, () => {
+const server = app.listen(PORT, () => {
   console.log(`Server running on port ${PORT}`);
 });
+
+server.requestTimeout = 10 * 60 * 1000;
+server.headersTimeout = 10 * 60 * 1000 + 5000;
