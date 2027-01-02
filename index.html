@@ -9,20 +9,19 @@
     html, body { height: 100%; width: 100%; background: #000; color: #fff; overflow: hidden; }
     .app-shell { position: relative; width: 100%; max-width: 480px; height: 100dvh; margin: 0 auto; background: #000; overflow: hidden; display: flex; flex-direction: column; }
 
-    .top-header { position: absolute; top: 0; left: 0; right: 0; z-index: 25; padding: 12px 10px 14px; display: flex; align-items: center; justify-content: space-between; gap: 6px; background: linear-gradient(to bottom, rgba(0,0,0,0.88), rgba(0,0,0,0)); }
-    .brand-mark { font-size: 12px; font-weight: 800; letter-spacing: 0.4px; white-space: nowrap; }
-    .feed-tabs { display: flex; gap: 14px; }
-    .feed-tab { position: relative; background: none; border: none; color: rgba(255,255,255,0.68); font-size: 14px; font-weight: 700; padding-bottom: 5px; cursor: pointer; }
+    .top-header { position: absolute; top: 0; left: 0; right: 0; z-index: 25; padding: 14px 12px 16px; display: flex; align-items: center; justify-content: space-between; gap: 6px; background: linear-gradient(to bottom, rgba(0,0,0,0.85), rgba(0,0,0,0)); }
+    .feed-tabs { display: flex; align-items: center; gap: 16px; margin: 0 auto; }
+    .feed-tab { position: relative; background: none; border: none; color: rgba(255,255,255,0.65); font-size: 15px; font-weight: 700; padding-bottom: 6px; cursor: pointer; }
     .feed-tab.active { color: #fff; }
-    .feed-tab.active::after { content: ""; position: absolute; bottom: 0; left: 15%; right: 15%; height: 2.5px; border-radius: 2px; background: #fff; }
-    .top-right-actions { display: flex; align-items: center; gap: 6px; }
-    .icon-pill { background: rgba(255,255,255,0.16); border: 1px solid rgba(255,255,255,0.22); color: #fff; padding: 5px 9px; border-radius: 999px; font-size: 12px; font-weight: 700; cursor: pointer; }
+    .feed-tab.active::after { content: ""; position: absolute; bottom: 0; left: 18%; right: 18%; height: 2.5px; border-radius: 2px; background: #fff; }
+    .top-right-actions { position: absolute; right: 10px; top: 12px; display: flex; align-items: center; gap: 6px; }
+    .icon-pill { background: rgba(255,255,255,0.14); border: none; color: #fff; width: 32px; height: 32px; border-radius: 50%; font-size: 14px; font-weight: 700; cursor: pointer; display: flex; align-items: center; justify-content: center; }
     .signup-pill { background: #fe2c55; border: none; color: #fff; padding: 5px 10px; border-radius: 999px; font-size: 11px; font-weight: 700; cursor: pointer; }
     .signup-pill.hidden { display: none; }
 
-    .search-bar-wrap { position: absolute; top: 52px; left: 12px; right: 12px; z-index: 26; display: none; gap: 6px; }
+    .search-bar-wrap { position: absolute; top: 54px; left: 12px; right: 12px; z-index: 26; display: none; gap: 6px; }
     .search-bar-wrap.open { display: flex; }
-    .search-bar-wrap input { flex: 1; padding: 8px 12px; border-radius: 999px; border: 1px solid rgba(255,255,255,0.25); background: rgba(17,27,33,0.94); color: #fff; font-size: 13px; }
+    .search-bar-wrap input { flex: 1; padding: 8px 12px; border-radius: 999px; border: 1px solid rgba(255,255,255,0.25); background: rgba(17,27,33,0.95); color: #fff; font-size: 13px; }
     .search-bar-wrap button { padding: 0 12px; border-radius: 999px; border: none; background: #fe2c55; color: #fff; font-weight: 700; font-size: 12px; cursor: pointer; }
 
     .view-panel { position: relative; flex: 1; height: calc(100dvh - 58px); overflow: hidden; }
@@ -30,49 +29,59 @@
     .reels-feed::-webkit-scrollbar { display: none; }
     .reel-item { position: relative; width: 100%; height: 100%; scroll-snap-align: start; scroll-snap-stop: always; background: #000; display: flex; align-items: center; justify-content: center; overflow: hidden; }
     .reel-item video { width: 100%; height: 100%; object-fit: cover; }
-    .reel-scrim { position: absolute; inset: 0; background: linear-gradient(to top, rgba(0,0,0,0.9) 0%, rgba(0,0,0,0.08) 42%, rgba(0,0,0,0.48) 100%); pointer-events: none; }
+    .reel-scrim { position: absolute; inset: 0; background: linear-gradient(to top, rgba(0,0,0,0.92) 0%, rgba(0,0,0,0.06) 45%, rgba(0,0,0,0.45) 100%); pointer-events: none; }
     .pause-indicator { position: absolute; z-index: 12; width: 68px; height: 68px; border-radius: 50%; background: rgba(0,0,0,0.58); font-size: 26px; display: none; align-items: center; justify-content: center; pointer-events: none; }
     .reel-item.paused .pause-indicator { display: flex; }
 
-    .right-actions { position: absolute; right: 12px; bottom: 84px; z-index: 20; display: flex; flex-direction: column; align-items: center; gap: 11px; }
+    .right-actions { position: absolute; right: 12px; bottom: 92px; z-index: 20; display: flex; flex-direction: column; align-items: center; gap: 13px; }
     .creator-wrap { position: relative; display: flex; flex-direction: column; align-items: center; margin-bottom: 4px; }
     .creator-avatar { width: 48px; height: 48px; border-radius: 50%; border: 2px solid #fff; background: linear-gradient(135deg, #fe2c55, #25f4ee); color: #000; font-weight: 900; font-size: 16px; display: flex; align-items: center; justify-content: center; overflow: hidden; cursor: pointer; }
     .creator-avatar img { width: 100%; height: 100%; object-fit: cover; }
+    /* প্রথম ছবির মতো প্রোফাইল ছবির নিচে লাল প্লাস চিহ্ন */
     .avatar-plus-badge { position: relative; margin-top: -10px; width: 22px; height: 22px; border-radius: 50%; border: 2px solid #000; background: #fe2c55; color: #fff; font-size: 14px; font-weight: 900; line-height: 1; display: flex; align-items: center; justify-content: center; cursor: pointer; }
-    .avatar-plus-badge.following { background: #25f4ee; color: #000; font-size: 12px; }
+    .avatar-plus-badge.followed { background: #1f2933; border-color: #25f4ee; color: #25f4ee; font-size: 12px; }
 
     .action-wrap { display: flex; flex-direction: column; align-items: center; gap: 2px; }
-    .action-btn { width: 42px; height: 42px; border-radius: 50%; border: none; background: rgba(0,0,0,0.5); color: #fff; font-size: 19px; display: flex; align-items: center; justify-content: center; cursor: pointer; }
-    .action-btn.liked { color: #fe2c55; background: rgba(254,44,85,0.22); }
-    .action-btn.saved { color: #facc15; background: rgba(250,204,21,0.2); }
-    .action-btn.more-btn { width: 38px; height: 38px; font-size: 15px; font-weight: 900; background: rgba(24,34,42,0.85); border: 1px solid rgba(255,255,255,0.2); }
-    .action-label { font-size: 11px; font-weight: 700; }
+    .action-btn { width: 40px; height: 40px; border-radius: 50%; border: none; background: rgba(0,0,0,0.35); color: #fff; font-size: 22px; display: flex; align-items: center; justify-content: center; cursor: pointer; }
+    .action-btn.liked { color: #fe2c55; }
+    .action-btn.saved { color: #facc15; }
+    .action-btn.more-btn { width: 36px; height: 36px; font-size: 14px; font-weight: 900; background: rgba(24,34,42,0.85); border: 1px solid rgba(255,255,255,0.2); }
+    .action-label { font-size: 11.5px; font-weight: 700; text-shadow: 0 1px 3px rgba(0,0,0,0.8); }
 
-    .media-controls-box { position: absolute; left: 12px; right: 12px; bottom: 8px; z-index: 24; display: flex; flex-direction: column; gap: 6px; background: rgba(0,0,0,0.58); padding: 8px 10px; border-radius: 12px; backdrop-filter: blur(4px); }
-    .scrubber-row { display: flex; align-items: center; gap: 8px; }
-    .time-label { font-size: 11px; font-weight: 700; color: rgba(255,255,255,0.92); min-width: 36px; text-align: center; }
-    .seek-slider { flex: 1; accent-color: #fe2c55; height: 5px; cursor: pointer; }
-    .volume-row { display: flex; align-items: center; gap: 8px; }
-    .vol-btn { background: none; border: none; color: #fff; font-size: 15px; cursor: pointer; padding: 0 2px; }
-    .vol-slider { width: 110px; accent-color: #25f4ee; height: 4px; cursor: pointer; }
-    .play-state-hint { margin-left: auto; font-size: 11px; color: rgba(255,255,255,0.8); font-weight: 600; }
-
-    .reel-meta { position: absolute; left: 14px; right: 76px; bottom: 84px; z-index: 20; }
+    .reel-meta { position: absolute; left: 14px; right: 76px; bottom: 92px; z-index: 20; }
     .reel-handle-row { display: flex; align-items: center; gap: 8px; margin-bottom: 5px; flex-wrap: wrap; }
-    .reel-handle { font-size: 15px; font-weight: 700; }
-    .inline-follow-btn { padding: 3px 10px; border-radius: 999px; border: 1px solid rgba(255,255,255,0.3); background: #fe2c55; color: #fff; font-size: 11px; font-weight: 800; cursor: pointer; }
-    .inline-follow-btn.following { background: rgba(24,34,42,0.9); color: #25f4ee; border-color: #25f4ee; }
-    .reel-desc { font-size: 14px; line-height: 1.4; word-break: break-word; }
-    .sound-tag { margin-top: 6px; font-size: 12px; color: rgba(255,255,255,0.85); }
+    .reel-handle { font-size: 15.5px; font-weight: 800; }
+    .tier-chip { font-size: 10.5px; font-weight: 800; padding: 2px 7px; border-radius: 999px; background: rgba(255,255,255,0.16); color: #25f4ee; }
+    .inline-follow-btn { padding: 3px 11px; border-radius: 999px; border: none; background: #fe2c55; color: #fff; font-size: 11px; font-weight: 800; cursor: pointer; }
+    .inline-follow-btn.followed { background: rgba(24,34,42,0.9); color: #25f4ee; border: 1px solid #25f4ee; }
+    .reel-desc { font-size: 14px; line-height: 1.38; word-break: break-word; }
+    .sound-tag { margin-top: 6px; font-size: 12px; color: rgba(255,255,255,0.86); }
+
+    .media-controls-box { position: absolute; left: 12px; right: 12px; bottom: 8px; z-index: 24; display: flex; flex-direction: column; gap: 5px; background: rgba(0,0,0,0.58); padding: 7px 10px; border-radius: 12px; backdrop-filter: blur(4px); }
+    .scrubber-row { display: flex; align-items: center; gap: 8px; }
+    .time-label { font-size: 11px; font-weight: 700; color: rgba(255,255,255,0.92); min-width: 34px; text-align: center; }
+    .seek-slider { flex: 1; accent-color: #fe2c55; height: 4px; cursor: pointer; }
+    .volume-row { display: flex; align-items: center; gap: 8px; }
+    .vol-btn { background: none; border: none; color: #fff; font-size: 14px; cursor: pointer; padding: 0 2px; }
+    .vol-slider { width: 105px; accent-color: #25f4ee; height: 4px; cursor: pointer; }
+    .play-state-hint { margin-left: auto; font-size: 10.5px; color: rgba(255,255,255,0.8); font-weight: 600; }
     .empty-feed { height: 100%; display: flex; flex-direction: column; align-items: center; justify-content: center; padding: 24px; text-align: center; gap: 14px; color: #a1a1aa; }
 
+    /* দ্বিতীয় ছবির মতো প্রোফাইল ও ভেতরের অংশে লাল Follow বাটন */
     .profile-screen { display: none; width: 100%; height: 100%; overflow-y: auto; background: #090b0d; padding: 64px 14px 20px; }
     .profile-screen.active { display: block; }
-    .account-box { background: #161b20; border: 1px solid rgba(255,255,255,0.08); border-radius: 14px; padding: 14px; margin-bottom: 12px; display: flex; align-items: center; gap: 12px; }
+    .account-box { background: #161b20; border: 1px solid rgba(255,255,255,0.08); border-radius: 14px; padding: 14px; margin-bottom: 12px; display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+    .account-left { display: flex; align-items: center; gap: 12px; }
     .profile-pic-frame { width: 66px; height: 66px; border-radius: 50%; background: #0b141a; border: 2px solid #fe2c55; display: flex; align-items: center; justify-content: center; font-size: 22px; font-weight: 800; overflow: hidden; flex-shrink: 0; }
     .profile-pic-frame img { width: 100%; height: 100%; object-fit: cover; }
     .account-name { font-size: 17px; font-weight: 800; margin-bottom: 3px; }
-    .account-email { font-size: 12.5px; color: #aebac1; word-break: break-word; }
+    .account-email { font-size: 12px; color: #aebac1; word-break: break-word; }
+    .stats-strip { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; background: #161b20; border-radius: 12px; padding: 10px; margin-bottom: 12px; text-align: center; }
+    .stat-num { font-size: 15px; font-weight: 800; color: #fff; }
+    .stat-lbl { font-size: 11px; color: #aebac1; }
+    .red-follow-btn { width: 100%; padding: 11px 14px; border-radius: 8px; border: none; background: #fe2c55; color: #fff; font-size: 14px; font-weight: 800; cursor: pointer; margin-bottom: 10px; }
+    .red-follow-btn.followed { background: #202c33; color: #25f4ee; border: 1px solid #25f4ee; }
+
     .profile-actions { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-bottom: 14px; }
     .profile-tabs { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-bottom: 10px; }
     .profile-tab-btn { padding: 8px; border-radius: 10px; border: 1px solid rgba(255,255,255,0.16); background: #161b20; color: #aebac1; font-size: 12.5px; font-weight: 700; cursor: pointer; }
@@ -85,7 +94,7 @@
     .bottom-nav { position: relative; height: 58px; z-index: 30; background: #000; border-top: 1px solid rgba(255,255,255,0.14); display: grid; grid-template-columns: repeat(4, 1fr); align-items: center; flex-shrink: 0; }
     .nav-item { background: none; border: none; color: rgba(255,255,255,0.62); font-size: 11px; font-weight: 700; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px; height: 100%; cursor: pointer; }
     .nav-item.active { color: #fff; }
-    .nav-icon { font-size: 17px; }
+    .nav-icon { font-size: 18px; }
     .tiktok-plus-btn { width: 42px; height: 27px; border-radius: 8px; background: #fff; color: #000; font-size: 19px; font-weight: 900; display: flex; align-items: center; justify-content: center; box-shadow: -3px 0 0 #25f4ee, 3px 0 0 #fe2c55; }
 
     .sheet-backdrop { position: fixed; inset: 0; z-index: 60; background: rgba(0,0,0,0.76); display: none; align-items: flex-end; justify-content: center; }
@@ -131,7 +140,6 @@
 
   <div class="app-shell">
     <header class="top-header">
-      <div class="brand-mark">BAHID REELS</div>
       <div class="feed-tabs">
         <button type="button" class="feed-tab" id="tabFollowing" onclick="setFeedMode('following')">Following</button>
         <button type="button" class="feed-tab active" id="tabForYou" onclick="setFeedMode('foryou')">For You</button>
@@ -281,6 +289,24 @@
       const m = Math.floor(s / 60);
       const rem = s % 60;
       return `${m}:${String(rem).padStart(2, '0')}`;
+    }
+
+    // ফলো সংখ্যা অনুযায়ী অ্যাকাউন্টের আকার/স্তর নির্ধারণ
+    function getAccountSizeTier(followerCount) {
+      const n = Math.max(0, Number(followerCount) || 0);
+      if (n >= 1000) return { label: 'Mega Account', rank: 'Level 5' };
+      if (n >= 250) return { label: 'Star Account', rank: 'Level 4' };
+      if (n >= 50) return { label: 'Creator Account', rank: 'Level 3' };
+      if (n >= 10) return { label: 'Rising Account', rank: 'Level 2' };
+      return { label: 'Starter Account', rank: 'Level 1' };
+    }
+
+    function getFollowerCountForCreator(v) {
+      const baseFollowers = Number(v.followersCount ?? v.followers ?? 0);
+      const followKey = String(v.userId || v.username || '');
+      const followingSet = getFollowingSet();
+      const extraOneIfFollowed = followKey && followingSet.has(followKey) ? 1 : 0;
+      return Math.max(0, baseFollowers) + extraOneIfFollowed;
     }
 
     function getSavedVolume() {
@@ -489,7 +515,7 @@
             activeUser = {
               ...(activeUser || {}),
               ...data.user,
-              following: Array.isArray(data.user.following) ? data.user.following : []
+              following: Array.isArray(data.user.following) ? [...new Set(data.user.following.map(String))] : []
             };
             setStoredUser(activeUser);
             if (data.user.avatarUrl && !getAvatar()) setAvatar(data.user.avatarUrl);
@@ -535,7 +561,7 @@
             const data = await res.json();
             if (res.ok && data.user) {
               if (data.token) setToken(data.token);
-              activeUser = { ...data.user, following: Array.isArray(data.user.following) ? data.user.following : [] };
+              activeUser = { ...data.user, following: Array.isArray(data.user.following) ? [...new Set(data.user.following.map(String))] : [] };
               setStoredUser(activeUser);
               refreshHeader();
               closeSheet('accountSheet');
@@ -592,7 +618,7 @@
           const data = await res.json();
           if (res.ok && data.user) {
             if (data.token) setToken(data.token);
-            activeUser = { ...data.user, following: Array.isArray(data.user.following) ? data.user.following : [] };
+            activeUser = { ...data.user, following: Array.isArray(data.user.following) ? [...new Set(data.user.following.map(String))] : [] };
             setStoredUser(activeUser);
             refreshHeader();
             closeSheet('accountSheet');
@@ -612,17 +638,30 @@
       const pic = getAvatar();
       const initial = String(user.username || 'U').charAt(0).toUpperCase();
       const info = user.email || user.phone || 'স্থায়ী অ্যাকাউন্ট সক্রিয়';
-      const followingCount = Array.isArray(user.following) ? user.following.length : 0;
+      const followingCount = Array.isArray(user.following) ? new Set(user.following.map(String)).size : 0;
+      const followersCount = Number(user.followersCount ?? user.followers ?? 0);
+      const tier = getAccountSizeTier(followersCount);
 
       profileScreen.innerHTML = `
         <div class="account-box">
-          <div class="profile-pic-frame" id="picPreview">${pic ? `<img src="${pic}" alt="Pic" />` : esc(initial)}</div>
-          <div>
-            <div class="account-name">@${esc(user.username)}</div>
-            <div class="account-email">${esc(info)}</div>
-            <div class="account-email" style="margin-top:4px;color:#fff;font-weight:700;">Following: ${followingCount}</div>
+          <div class="account-left">
+            <div class="profile-pic-frame" id="picPreview">${pic ? `<img src="${pic}" alt="Pic" />` : esc(initial)}</div>
+            <div>
+              <div class="account-name">@${esc(user.username)}</div>
+              <div class="account-email">${esc(tier.label)} • ${esc(tier.rank)}</div>
+              <div class="account-email">${esc(info)}</div>
+            </div>
           </div>
         </div>
+
+        <div class="stats-strip">
+          <div><div class="stat-num">${followingCount}</div><div class="stat-lbl">Following</div></div>
+          <div><div class="stat-num">${followersCount}</div><div class="stat-lbl">Followers</div></div>
+          <div><div class="stat-num">${esc(tier.rank)}</div><div class="stat-lbl">Account Size</div></div>
+        </div>
+
+        <button type="button" class="red-follow-btn" onclick="openUploadSheet()">Follow / + নতুন রিল পোস্ট</button>
+
         <div class="input-group">
           <label for="avatarInput">প্রোফাইল ছবি বদলান</label>
           <input type="file" id="avatarInput" accept="image/*" />
@@ -710,8 +749,8 @@
       }
     }
 
-    // এক অ্যাকাউন্ট থেকে আরেক ইউজারকে শুধু একবার ফলো দেওয়ার যুক্তি (শুধু একটিভ অ্যাকাউন্টে)
-    async function toggleFollow(targetKey) {
+    // এক অ্যাকাউন্ট থেকে আরেক ইউজারকে শুধু ১টি ফলো দেওয়ার কড়া নিয়ম
+    async function giveSingleFollow(targetKey) {
       if (!isAccountActive()) {
         showToast('ফলো দিতে আগে অ্যাকাউন্টে লগইন বা সাইন আপ করুন');
         openAccountSheet('signup');
@@ -723,37 +762,36 @@
       const baseUser = activeUser || getStoredUser() || {};
       const currentSet = new Set(Array.isArray(baseUser.following) ? baseUser.following.map(String) : []);
       const keyStr = String(targetKey);
-      const alreadyFollowing = currentSet.has(keyStr);
+
+      // ইতিমধ্যে ফলো দেওয়া থাকলে আর অতিরিক্ত ফলো যোগ হবে না
+      if (currentSet.has(keyStr)) {
+        showToast('আপনি এই ইউজারকে ইতিমধ্যে ১টি ফলো দিয়েছেন');
+        followInFlight = false;
+        return;
+      }
+
+      currentSet.add(keyStr);
+      activeUser = { ...baseUser, following: [...currentSet] };
+      setStoredUser(activeUser);
 
       try {
         if (getToken()) {
           const res = await fetch(`/api/users/${encodeURIComponent(keyStr)}/follow`, {
             method: 'POST',
             headers: authHeaders({ 'Content-Type': 'application/json' }),
-            body: JSON.stringify({})
+            body: JSON.stringify({ singleFollowOnly: true })
           });
           const data = await res.json();
           if (res.ok && Array.isArray(data.followingIds)) {
-            const nextFollowing = [...new Set(data.followingIds.map(String))];
-            activeUser = { ...baseUser, following: nextFollowing };
+            const serverSet = new Set(data.followingIds.map(String));
+            serverSet.add(keyStr);
+            activeUser = { ...activeUser, following: [...serverSet] };
             setStoredUser(activeUser);
-            showToast(data.following ? 'একবার ফলো করা হয়েছে' : 'আনফলো করা হয়েছে');
-            renderFeed(allVideos);
-            followInFlight = false;
-            return;
           }
         }
       } catch {}
 
-      if (alreadyFollowing) {
-        currentSet.delete(keyStr);
-        showToast('আনফলো করা হয়েছে');
-      } else {
-        currentSet.add(keyStr);
-        showToast('একবার ফলো করা হয়েছে');
-      }
-      activeUser = { ...baseUser, following: [...currentSet] };
-      setStoredUser(activeUser);
+      showToast('১টি ফলো সফলভাবে যুক্ত হয়েছে');
       renderFeed(allVideos);
       followInFlight = false;
     }
@@ -993,10 +1031,12 @@
           : esc(String(v.username || 'U').charAt(0).toUpperCase());
 
         const followKey = String(v.userId || v.username || '');
-        const isFollowingCreator = Boolean(
+        const hasSingleFollow = Boolean(
           (v.userId && followingSet.has(String(v.userId))) ||
           (v.username && followingSet.has(String(v.username)))
         );
+        const followersTotal = getFollowerCountForCreator(v);
+        const tier = getAccountSizeTier(followersTotal);
 
         return `
           <section class="reel-item" data-id="${esc(v.id)}">
@@ -1007,8 +1047,8 @@
               <div class="creator-wrap">
                 <div class="creator-avatar" onclick="${isMine ? 'goProfile()' : ''}">${avatarHtml}</div>
                 ${!isMine && followKey ? `
-                  <button type="button" class="avatar-plus-badge ${isFollowingCreator ? 'following' : ''}" aria-label="ফলো করুন" onclick="toggleFollow('${esc(followKey)}')">
-                    ${isFollowingCreator ? '✓' : '+'}
+                  <button type="button" class="avatar-plus-badge ${hasSingleFollow ? 'followed' : ''}" aria-label="ফলো করুন" onclick="giveSingleFollow('${esc(followKey)}')">
+                    ${hasSingleFollow ? '✓' : '+'}
                   </button>
                 ` : ''}
               </div>
@@ -1035,9 +1075,10 @@
             <div class="reel-meta">
               <div class="reel-handle-row">
                 <span class="reel-handle">@${esc(v.username)}</span>
+                <span class="tier-chip">${esc(tier.rank)} • ${followersTotal} Follow</span>
                 ${!isMine && followKey ? `
-                  <button type="button" class="inline-follow-btn ${isFollowingCreator ? 'following' : ''}" onclick="toggleFollow('${esc(followKey)}')">
-                    ${isFollowingCreator ? 'Following' : 'Follow'}
+                  <button type="button" class="inline-follow-btn ${hasSingleFollow ? 'followed' : ''}" onclick="giveSingleFollow('${esc(followKey)}')">
+                    ${hasSingleFollow ? 'Followed (1)' : 'Follow'}
                   </button>
                 ` : ''}
               </div>
