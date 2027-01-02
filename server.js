@@ -109,7 +109,8 @@ const userSchema = new mongoose.Schema(
     email: { type: String, default: '', trim: true, lowercase: true },
     phone: { type: String, default: '', trim: true },
     password: { type: String, required: true },
-    avatarUrl: { type: String, default: '' }
+    avatarUrl: { type: String, default: '' },
+    following: { type: [String], default: [] }
   },
   { timestamps: true }
 );
@@ -212,7 +213,8 @@ app.post('/api/auth/signup', ensureDb, async (req, res) => {
           username: exists.username,
           email: exists.email,
           phone: exists.phone,
-          avatarUrl: exists.avatarUrl
+          avatarUrl: exists.avatarUrl,
+          following: Array.isArray(exists.following) ? exists.following : []
         }
       });
     }
@@ -238,7 +240,8 @@ app.post('/api/auth/signup', ensureDb, async (req, res) => {
         username: created.username,
         email: created.email,
         phone: created.phone,
-        avatarUrl: created.avatarUrl
+        avatarUrl: created.avatarUrl,
+        following: Array.isArray(created.following) ? created.following : []
       }
     });
   } catch (err) {
@@ -279,7 +282,8 @@ app.post('/api/auth/login', ensureDb, async (req, res) => {
         username: user.username,
         email: user.email,
         phone: user.phone,
-        avatarUrl: user.avatarUrl
+        avatarUrl: user.avatarUrl,
+        following: Array.isArray(user.following) ? user.following : []
       }
     });
   } catch (err) {
@@ -316,6 +320,42 @@ app.post('/api/auth/avatar', ensureDb, verifyToken, async (req, res) => {
   } catch (err) {
     console.error(err);
     return res.status(500).json({ message: 'প্রোফাইল ছবি আপডেট করা যায়নি।' });
+  }
+});
+
+app.post('/api/users/:id/follow', ensureDb, verifyToken, async (req, res) => {
+  try {
+    const myId = String(req.user.id);
+    const targetId = String(req.params.id);
+
+    if (!targetId || myId === targetId) {
+      return res.status(400).json({ message: 'নিজেকে ফলো করা যাবে না।' });
+    }
+
+    const me = await User.findById(myId);
+    const target = await User.findById(targetId);
+    if (!me || !target) {
+      return res.status(404).json({ message: 'ইউজার পাওয়া যায়নি।' });
+    }
+
+    const list = Array.isArray(me.following) ? [...me.following] : [];
+    const alreadyFollowing = list.includes(targetId);
+
+    const updatedFollowing = alreadyFollowing
+      ? list.filter((id) => id !== targetId)
+      : [...list, targetId];
+
+    me.following = updatedFollowing;
+    await me.save();
+
+    return res.json({
+      status: 'ok',
+      following: !alreadyFollowing,
+      followingIds: updatedFollowing
+    });
+  } catch (err) {
+    console.error(err);
+    return res.status(500).json({ message: 'ফলো আপডেট করা যায়নি।' });
   }
 });
 
@@ -497,7 +537,6 @@ app.post('/videos/:id/guideline-check', ensureDb, verifyToken, async (req, res) 
   }
 });
 
-// প্রতি ইউজারের জন্য শুধু ১টি লাইক
 app.post('/videos/:id/like', ensureDb, verifyToken, async (req, res) => {
   try {
     const userId = String(req.user.id);
