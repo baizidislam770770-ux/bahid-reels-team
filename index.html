@@ -38,8 +38,9 @@
     .creator-avatar { width: 48px; height: 48px; border-radius: 50%; border: 2px solid #fff; background: linear-gradient(135deg, #fe2c55, #25f4ee); color: #000; font-weight: 900; font-size: 16px; display: flex; align-items: center; justify-content: center; overflow: hidden; cursor: pointer; }
     .creator-avatar img { width: 100%; height: 100%; object-fit: cover; }
 
-    .avatar-plus-badge { position: relative; margin-top: -10px; z-index: 35; width: 24px; height: 24px; border-radius: 50%; border: 2px solid #000; background: #fe2c55; color: #fff; font-size: 15px; font-weight: 900; line-height: 1; display: flex; align-items: center; justify-content: center; cursor: pointer; touch-action: manipulation; }
-    .avatar-plus-badge.followed { background: #1f2933; border-color: #25f4ee; color: #25f4ee; font-size: 12px; }
+    /* উপরের আঙ্গুলের জায়গা: প্রোফাইল ছবির নিচে ছোট্ট লাল + বাটন */
+    .avatar-plus-badge { position: relative; margin-top: -10px; z-index: 35; width: 22px; height: 22px; border-radius: 50%; border: 2px solid #000; background: #fe2c55; color: #fff; font-size: 14px; font-weight: 900; line-height: 1; display: flex; align-items: center; justify-content: center; cursor: pointer; touch-action: manipulation; }
+    .avatar-plus-badge.followed { background: #262626; border-color: #fff; color: #fff; font-size: 11px; }
 
     .action-wrap { display: flex; flex-direction: column; align-items: center; gap: 2px; }
     .action-btn { width: 40px; height: 40px; border-radius: 50%; border: none; background: rgba(0,0,0,0.35); color: #fff; font-size: 22px; display: flex; align-items: center; justify-content: center; cursor: pointer; }
@@ -51,10 +52,10 @@
     .reel-meta { position: absolute; left: 14px; right: 76px; bottom: 92px; z-index: 30; }
     .reel-handle-row { display: flex; align-items: center; gap: 8px; margin-bottom: 5px; flex-wrap: wrap; }
     .reel-handle { font-size: 15.5px; font-weight: 800; }
-    .tier-chip { font-size: 10.5px; font-weight: 800; padding: 2px 7px; border-radius: 999px; background: rgba(255,255,255,0.16); color: #25f4ee; }
 
-    .red-follow-pill { padding: 5px 13px; border-radius: 6px; border: none; background: #fe2c55; color: #fff; font-size: 12px; font-weight: 800; cursor: pointer; touch-action: manipulation; }
-    .red-follow-pill.followed { background: #202c33; color: #25f4ee; border: 1px solid #25f4ee; }
+    /* নিচের আঙ্গুলের জায়গা: শুধু লাল কালার Follow বাটন */
+    .red-follow-pill { padding: 4px 12px; border-radius: 6px; border: none; background: #fe2c55; color: #fff; font-size: 12px; font-weight: 800; cursor: pointer; touch-action: manipulation; }
+    .red-follow-pill.followed { background: #333; color: #fff; opacity: 0.9; }
 
     .reel-desc { font-size: 14px; line-height: 1.38; word-break: break-word; }
     .sound-tag { margin-top: 6px; font-size: 12px; color: rgba(255,255,255,0.86); }
@@ -253,6 +254,7 @@
     const SAVED_KEY = 'bahid_reels_saved_videos';
     const AVATAR_KEY = 'bahid_reels_avatar';
     const VOLUME_KEY = 'bahid_reels_volume';
+    const ONCE_FOLLOW_MAP_KEY = 'bahid_reels_once_follow_map';
 
     let activeUser = null;
     let allVideos = [];
@@ -300,12 +302,57 @@
       return { label: 'Starter Account', rank: 'Level 1' };
     }
 
+    function getCurrentActorId() {
+      const u = activeUser || getStoredUser();
+      if (!u) return 'guest';
+      return String(u.id || u._id || u.username || u.email || u.phone || 'user');
+    }
+
+    function readOnceFollowMap() {
+      try {
+        const raw = JSON.parse(localStorage.getItem(ONCE_FOLLOW_MAP_KEY) || '{}');
+        return raw && typeof raw === 'object' ? raw : {};
+      } catch {
+        return {};
+      }
+    }
+
+    function writeOnceFollowMap(map) {
+      localStorage.setItem(ONCE_FOLLOW_MAP_KEY, JSON.stringify(map));
+    }
+
+    function hasGivenOnceFollow(targetKey) {
+      const actorId = getCurrentActorId();
+      const map = readOnceFollowMap();
+      const list = Array.isArray(map[actorId]) ? map[actorId].map(String) : [];
+      const u = activeUser || getStoredUser();
+      const userFollowing = u && Array.isArray(u.following) ? u.following.map(String) : [];
+      return list.includes(String(targetKey)) || userFollowing.includes(String(targetKey));
+    }
+
+    function markGivenOnceFollow(targetKey) {
+      const actorId = getCurrentActorId();
+      const map = readOnceFollowMap();
+      const set = new Set(Array.isArray(map[actorId]) ? map[actorId].map(String) : []);
+      set.add(String(targetKey));
+      map[actorId] = [...set];
+      writeOnceFollowMap(map);
+
+      const u = activeUser || getStoredUser();
+      if (u) {
+        const fSet = new Set(Array.isArray(u.following) ? u.following.map(String) : []);
+        fSet.add(String(targetKey));
+        const updated = { ...u, following: [...fSet] };
+        activeUser = updated;
+        setStoredUser(updated);
+      }
+    }
+
     function getFollowerCountForCreator(v) {
       const baseFollowers = Number(v.followersCount ?? v.followers ?? 0);
       const followKey = String(v.userId || v.username || '');
-      const followingSet = getFollowingSet();
-      const extraOneIfFollowed = followKey && followingSet.has(followKey) ? 1 : 0;
-      return Math.max(0, baseFollowers) + extraOneIfFollowed;
+      const extraOne = followKey && hasGivenOnceFollow(followKey) ? 1 : 0;
+      return Math.max(0, baseFollowers) + extraOne;
     }
 
     function getSavedVolume() {
@@ -446,7 +493,9 @@
     function getFollowingSet() {
       const u = activeUser || getStoredUser();
       const arr = u && Array.isArray(u.following) ? u.following : [];
-      return new Set(arr.map(String));
+      const map = readOnceFollowMap();
+      const actorList = Array.isArray(map[getCurrentActorId()]) ? map[getCurrentActorId()] : [];
+      return new Set([...arr.map(String), ...actorList.map(String)]);
     }
 
     function openSheet(id) { document.getElementById(id).classList.add('open'); }
@@ -637,7 +686,7 @@
       const pic = getAvatar();
       const initial = String(user.username || 'U').charAt(0).toUpperCase();
       const info = user.email || user.phone || 'স্থায়ী অ্যাকাউন্ট সক্রিয়';
-      const followingCount = Array.isArray(user.following) ? new Set(user.following.map(String)).size : 0;
+      const followingCount = getFollowingSet().size;
       const followersCount = Number(user.followersCount ?? user.followers ?? 0);
       const tier = getAccountSizeTier(followersCount);
 
@@ -759,6 +808,7 @@
       giveSingleFollow(targetKey);
     }
 
+    // একজন আরেকজনকে শুধু একবার ফলো দিতে পারবে; কোনোভাবেই একাধিক ফলো যোগ হবে না
     async function giveSingleFollow(targetKey) {
       if (!isAccountActive()) {
         showToast('ফলো দিতে আগে অ্যাকাউন্টে লগইন বা সাইন আপ করুন');
@@ -767,35 +817,23 @@
       }
       if (!targetKey) return;
 
-      const baseUser = activeUser || getStoredUser() || {};
-      const currentSet = new Set(Array.isArray(baseUser.following) ? baseUser.following.map(String) : []);
       const keyStr = String(targetKey);
-
-      if (currentSet.has(keyStr)) {
-        showToast('এই অ্যাকাউন্ট থেকে ইতিমধ্যে ১টি ফলো দেওয়া হয়েছে');
+      if (hasGivenOnceFollow(keyStr)) {
+        showToast('একজন আরেকজনকে শুধু একবারই ফলো দিতে পারবে');
         return;
       }
 
-      currentSet.add(keyStr);
-      activeUser = { ...baseUser, following: [...currentSet] };
-      setStoredUser(activeUser);
-      showToast('ফলো দেওয়া হয়েছে (১টি)');
+      markGivenOnceFollow(keyStr);
+      showToast('ফলো দেওয়া হয়েছে');
       renderFeed(allVideos);
 
       if (getToken()) {
         try {
-          const res = await fetch(`/api/users/${encodeURIComponent(keyStr)}/follow`, {
+          await fetch(`/api/users/${encodeURIComponent(keyStr)}/follow`, {
             method: 'POST',
             headers: authHeaders({ 'Content-Type': 'application/json' }),
-            body: JSON.stringify({ singleFollowOnly: true })
+            body: JSON.stringify({ onceOnly: true })
           });
-          const data = await res.json();
-          if (res.ok && Array.isArray(data.followingIds)) {
-            const serverSet = new Set(data.followingIds.map(String));
-            serverSet.add(keyStr);
-            activeUser = { ...activeUser, following: [...serverSet] };
-            setStoredUser(activeUser);
-          }
         } catch {}
       }
     }
@@ -1035,12 +1073,7 @@
           : esc(String(v.username || 'U').charAt(0).toUpperCase());
 
         const followKey = String(v.userId || v.username || '');
-        const hasSingleFollow = Boolean(
-          (v.userId && followingSet.has(String(v.userId))) ||
-          (v.username && followingSet.has(String(v.username)))
-        );
-        const followersTotal = getFollowerCountForCreator(v);
-        const tier = getAccountSizeTier(followersTotal);
+        const alreadyFollowedOnce = Boolean(followKey && hasGivenOnceFollow(followKey));
 
         return `
           <section class="reel-item" data-id="${esc(v.id)}">
@@ -1051,8 +1084,8 @@
               <div class="creator-wrap">
                 <div class="creator-avatar" onclick="${isMine ? 'goProfile()' : ''}">${avatarHtml}</div>
                 ${!isMine && followKey ? `
-                  <button type="button" class="avatar-plus-badge ${hasSingleFollow ? 'followed' : ''}" aria-label="ফলো করুন" onclick="handleFollowTrigger('${esc(followKey)}', event)">
-                    ${hasSingleFollow ? '✓' : '+'}
+                  <button type="button" class="avatar-plus-badge ${alreadyFollowedOnce ? 'followed' : ''}" aria-label="ফলো করুন" onclick="handleFollowTrigger('${esc(followKey)}', event)">
+                    ${alreadyFollowedOnce ? '✓' : '+'}
                   </button>
                 ` : ''}
               </div>
@@ -1079,10 +1112,9 @@
             <div class="reel-meta">
               <div class="reel-handle-row">
                 <span class="reel-handle">@${esc(v.username)}</span>
-                <span class="tier-chip">${esc(tier.rank)} • ${followersTotal} Follow</span>
                 ${!isMine && followKey ? `
-                  <button type="button" class="red-follow-pill ${hasSingleFollow ? 'followed' : ''}" onclick="handleFollowTrigger('${esc(followKey)}', event)">
-                    ${hasSingleFollow ? 'Follow (1/1)' : 'Follow'}
+                  <button type="button" class="red-follow-pill ${alreadyFollowedOnce ? 'followed' : ''}" onclick="handleFollowTrigger('${esc(followKey)}', event)">
+                    ${alreadyFollowedOnce ? 'Followed' : 'Follow'}
                   </button>
                 ` : ''}
               </div>
