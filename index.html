@@ -241,14 +241,11 @@
       try {
         const raw = localStorage.getItem(USER_KEY);
         return raw ? JSON.parse(raw) : null;
-      } catch {
-        return null;
-      }
+      } catch { return null; }
     }
 
     function setStoredUser(u) {
-      if (u) localStorage.setItem(USER_KEY, JSON.stringify(u));
-      else localStorage.removeItem(USER_KEY);
+      u ? localStorage.setItem(USER_KEY, JSON.stringify(u)) : localStorage.removeItem(USER_KEY);
     }
 
     function getAvatar() { return localStorage.getItem(AVATAR_KEY) || ''; }
@@ -308,13 +305,9 @@
     async function loadUser() {
       const cached = getStoredUser();
       const token = getToken();
-      if (cached) {
-        activeUser = cached;
-      } else if (token) {
-        activeUser = { id: 'local_user', username: 'bahid_user', email: '', phone: '' };
-      } else {
-        activeUser = null;
-      }
+      if (cached) activeUser = cached;
+      else if (token) activeUser = { id: 'local_user', username: 'bahid_user', email: '', phone: '' };
+      else activeUser = null;
       refreshHeader();
 
       if (!token) return;
@@ -417,7 +410,7 @@
         const note = document.getElementById('accountNote');
         const contact = document.getElementById('regContact').value.trim();
         const password = document.getElementById('regPass').value;
-        note.textContent = 'অ্যাকাউন্ট তৈরি হচ্ছে...';
+        note.textContent = 'স্থায়ী ডাটাবেসে অ্যাকাউন্ট তৈরি হচ্ছে...';
 
         try {
           const res = await fetch('/api/auth/signup', {
@@ -436,7 +429,7 @@
             setStoredUser(activeUser);
             refreshHeader();
             renderFeed(allVideos);
-            showToast('অ্যাকাউন্ট তৈরি হয়েছে!');
+            showToast(data.message || 'অ্যাকাউন্ট তৈরি হয়েছে!');
             renderProfile();
           } else {
             note.textContent = data.message || 'সাইন আপ করতে সমস্যা হয়েছে।';
@@ -454,7 +447,7 @@
       document.getElementById('accountSheetTitle').textContent = 'প্রোফাইল';
       const pic = getAvatar();
       const initial = String(activeUser.username || 'U').charAt(0).toUpperCase();
-      const info = activeUser.email || activeUser.phone || 'অ্যাকাউন্ট সক্রিয়';
+      const info = activeUser.email || activeUser.phone || 'স্থায়ী অ্যাকাউন্ট সক্রিয়';
 
       document.getElementById('accountSheetBody').innerHTML = `
         <div class="account-box">
