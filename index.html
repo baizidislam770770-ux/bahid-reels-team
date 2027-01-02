@@ -30,11 +30,11 @@
     .reels-feed::-webkit-scrollbar { display: none; }
     .reel-item { position: relative; width: 100%; height: 100%; scroll-snap-align: start; scroll-snap-stop: always; background: #000; display: flex; align-items: center; justify-content: center; overflow: hidden; }
     .reel-item video { width: 100%; height: 100%; object-fit: cover; }
-    .reel-scrim { position: absolute; inset: 0; background: linear-gradient(to top, rgba(0,0,0,0.85) 0%, rgba(0,0,0,0.08) 38%, rgba(0,0,0,0.45) 100%); pointer-events: none; }
-    .pause-indicator { position: absolute; z-index: 12; width: 68px; height: 68px; border-radius: 50%; background: rgba(0,0,0,0.55); font-size: 26px; display: none; align-items: center; justify-content: center; pointer-events: none; }
+    .reel-scrim { position: absolute; inset: 0; background: linear-gradient(to top, rgba(0,0,0,0.88) 0%, rgba(0,0,0,0.08) 40%, rgba(0,0,0,0.45) 100%); pointer-events: none; }
+    .pause-indicator { position: absolute; z-index: 12; width: 68px; height: 68px; border-radius: 50%; background: rgba(0,0,0,0.58); font-size: 26px; display: none; align-items: center; justify-content: center; pointer-events: none; }
     .reel-item.paused .pause-indicator { display: flex; }
 
-    .right-actions { position: absolute; right: 12px; bottom: 26px; z-index: 20; display: flex; flex-direction: column; align-items: center; gap: 14px; }
+    .right-actions { position: absolute; right: 12px; bottom: 72px; z-index: 20; display: flex; flex-direction: column; align-items: center; gap: 13px; }
     .creator-wrap { position: relative; display: flex; flex-direction: column; align-items: center; }
     .creator-avatar { width: 44px; height: 44px; border-radius: 50%; border: 2px solid #fff; background: linear-gradient(135deg, #fe2c55, #25f4ee); color: #000; font-weight: 900; font-size: 15px; display: flex; align-items: center; justify-content: center; overflow: hidden; cursor: pointer; }
     .creator-avatar img { width: 100%; height: 100%; object-fit: cover; }
@@ -47,10 +47,20 @@
     .action-btn.delete-btn { width: 36px; height: 36px; font-size: 13px; background: rgba(230,57,70,0.78); }
     .action-label { font-size: 11.5px; font-weight: 700; }
 
-    .reel-meta { position: absolute; left: 14px; right: 72px; bottom: 24px; z-index: 20; }
+    /* সাউন্ড ও টানার লাইন কন্ট্রোল */
+    .media-controls-box { position: absolute; left: 12px; right: 12px; bottom: 8px; z-index: 24; display: flex; flex-direction: column; gap: 6px; background: rgba(0,0,0,0.52); padding: 8px 10px; border-radius: 12px; backdrop-filter: blur(4px); }
+    .scrubber-row { display: flex; align-items: center; gap: 8px; }
+    .time-label { font-size: 11px; font-weight: 700; color: rgba(255,255,255,0.9); min-width: 36px; text-align: center; }
+    .seek-slider { flex: 1; accent-color: #fe2c55; height: 5px; cursor: pointer; }
+    .volume-row { display: flex; align-items: center; gap: 8px; }
+    .vol-btn { background: none; border: none; color: #fff; font-size: 15px; cursor: pointer; padding: 0 2px; }
+    .vol-slider { width: 110px; accent-color: #25f4ee; height: 4px; cursor: pointer; }
+    .play-state-hint { margin-left: auto; font-size: 11px; color: rgba(255,255,255,0.78); font-weight: 600; }
+
+    .reel-meta { position: absolute; left: 14px; right: 72px; bottom: 76px; z-index: 20; }
     .reel-handle { font-size: 15px; font-weight: 700; margin-bottom: 5px; }
     .reel-desc { font-size: 14px; line-height: 1.4; word-break: break-word; }
-    .sound-tag { margin-top: 7px; font-size: 12px; color: rgba(255,255,255,0.85); }
+    .sound-tag { margin-top: 6px; font-size: 12px; color: rgba(255,255,255,0.85); }
     .empty-feed { height: 100%; display: flex; flex-direction: column; align-items: center; justify-content: center; padding: 24px; text-align: center; gap: 14px; color: #a1a1aa; }
 
     .profile-screen { display: none; width: 100%; height: 100%; overflow-y: auto; background: #090b0d; padding: 64px 14px 20px; }
@@ -214,6 +224,7 @@
     const USER_KEY = 'bahid_reels_user_lock';
     const LIKED_KEY = 'bahid_reels_liked';
     const AVATAR_KEY = 'bahid_reels_avatar';
+    const VOLUME_KEY = 'bahid_reels_volume';
 
     let activeUser = null;
     let allVideos = [];
@@ -241,6 +252,36 @@
       return String(s ?? '').replace(/[&<>"']/g, (c) => ({
         '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'
       }[c]));
+    }
+
+    function formatTime(sec) {
+      const s = Math.max(0, Math.floor(Number(sec) || 0));
+      const m = Math.floor(s / 60);
+      const rem = s % 60;
+      return `${m}:${String(rem).padStart(2, '0')}`;
+    }
+
+    function getSavedVolume() {
+      const raw = localStorage.getItem(VOLUME_KEY);
+      const val = raw === null ? 1 : Number(raw);
+      return Number.isFinite(val) ? Math.min(1, Math.max(0, val)) : 1;
+    }
+
+    function setSavedVolume(val) {
+      localStorage.setItem(VOLUME_KEY, String(Math.min(1, Math.max(0, val))));
+    }
+
+    function applyVolumeToAllVideos(vol, muted) {
+      document.querySelectorAll('.reel-item video').forEach((v) => {
+        v.volume = vol;
+        v.muted = muted;
+      });
+      document.querySelectorAll('.reel-item').forEach((item) => {
+        const slider = item.querySelector('.vol-slider');
+        const btn = item.querySelector('.vol-btn');
+        if (slider) slider.value = String(muted ? 0 : vol);
+        if (btn) btn.textContent = muted || vol === 0 ? '🔇' : vol < 0.5 ? '🔉' : '🔊';
+      });
     }
 
     function toggleSearchBar() {
@@ -710,6 +751,81 @@
       }
     }
 
+    function bindVideoControls(itemEl, videoEl) {
+      const seekSlider = itemEl.querySelector('.seek-slider');
+      const curLabel = itemEl.querySelector('.cur-time');
+      const durLabel = itemEl.querySelector('.dur-time');
+      const volSlider = itemEl.querySelector('.vol-slider');
+      const volBtn = itemEl.querySelector('.vol-btn');
+      const stateHint = itemEl.querySelector('.play-state-hint');
+
+      const savedVol = getSavedVolume();
+      videoEl.volume = savedVol;
+      videoEl.muted = savedVol === 0;
+      if (volSlider) volSlider.value = String(savedVol);
+      if (volBtn) volBtn.textContent = savedVol === 0 ? '🔇' : savedVol < 0.5 ? '🔉' : '🔊';
+
+      function syncPlayState() {
+        const isPaused = videoEl.paused;
+        itemEl.classList.toggle('paused', isPaused);
+        if (stateHint) stateHint.textContent = isPaused ? 'পজ করা আছে — লাইন টেনে বা প্লে করে দেখুন' : 'ভয়েস চালু';
+      }
+
+      function syncTime() {
+        const dur = Number.isFinite(videoEl.duration) && videoEl.duration > 0 ? videoEl.duration : 0;
+        const cur = Number.isFinite(videoEl.currentTime) ? videoEl.currentTime : 0;
+        if (durLabel) durLabel.textContent = formatTime(dur);
+        if (curLabel) curLabel.textContent = formatTime(cur);
+        if (seekSlider && dur > 0 && !seekSlider._dragging) {
+          seekSlider.value = String(Math.min(100, (cur / dur) * 100));
+        }
+      }
+
+      videoEl.addEventListener('loadedmetadata', syncTime);
+      videoEl.addEventListener('durationchange', syncTime);
+      videoEl.addEventListener('timeupdate', syncTime);
+      videoEl.addEventListener('play', syncPlayState);
+      videoEl.addEventListener('pause', syncPlayState);
+
+      if (seekSlider) {
+        seekSlider.addEventListener('pointerdown', () => { seekSlider._dragging = true; });
+        seekSlider.addEventListener('pointerup', () => { seekSlider._dragging = false; });
+        seekSlider.addEventListener('input', () => {
+          const dur = Number.isFinite(videoEl.duration) && videoEl.duration > 0 ? videoEl.duration : 0;
+          if (dur > 0) {
+            const targetTime = (Number(seekSlider.value) / 100) * dur;
+            videoEl.currentTime = targetTime;
+            if (curLabel) curLabel.textContent = formatTime(targetTime);
+          }
+        });
+      }
+
+      if (volSlider) {
+        volSlider.addEventListener('input', () => {
+          const v = Number(volSlider.value);
+          setSavedVolume(v);
+          applyVolumeToAllVideos(v, v === 0);
+        });
+      }
+
+      if (volBtn) {
+        volBtn.addEventListener('click', (e) => {
+          e.stopPropagation();
+          const currentVol = getSavedVolume();
+          if (videoEl.muted || videoEl.volume === 0) {
+            const restoreVol = currentVol > 0 ? currentVol : 1;
+            setSavedVolume(restoreVol);
+            applyVolumeToAllVideos(restoreVol, false);
+          } else {
+            applyVolumeToAllVideos(currentVol, true);
+          }
+        });
+      }
+
+      syncTime();
+      syncPlayState();
+    }
+
     function renderFeed(list) {
       let filtered = Array.isArray(list) ? list : [];
       const followingSet = getFollowingSet();
@@ -739,6 +855,7 @@
       const myUsername = activeUser ? String(activeUser.username || '') : '';
       const localLiked = new Set(getLikedIds().map(String));
       const myPic = getAvatar();
+      const initVol = getSavedVolume();
 
       reelsFeed.innerHTML = filtered.map((v) => {
         const isMine = (myId && String(v.userId || '') === myId) || (myUsername && v.username === myUsername);
@@ -754,7 +871,7 @@
 
         return `
           <section class="reel-item" data-id="${esc(v.id)}">
-            <video src="${esc(v.videoUrl)}" playsinline loop muted onclick="togglePlay(this)"></video>
+            <video src="${esc(v.videoUrl)}" playsinline loop onclick="togglePlay(this)"></video>
             <div class="reel-scrim"></div>
             <div class="pause-indicator">▶</div>
             <div class="right-actions">
@@ -789,9 +906,26 @@
               <div class="reel-desc">${esc(v.caption || '')}</div>
               <div class="sound-tag">♪ Original Sound - ${esc(v.username)}</div>
             </div>
+            <div class="media-controls-box" onclick="event.stopPropagation()">
+              <div class="scrubber-row">
+                <span class="time-label cur-time">0:00</span>
+                <input type="range" class="seek-slider" min="0" max="100" step="0.1" value="0" aria-label="ভিডিও টানার লাইন" />
+                <span class="time-label dur-time">0:00</span>
+              </div>
+              <div class="volume-row">
+                <button type="button" class="vol-btn" aria-label="মিউট বা আনমিউট">${initVol === 0 ? '🔇' : '🔊'}</button>
+                <input type="range" class="vol-slider" min="0" max="1" step="0.05" value="${initVol}" aria-label="সাউন্ড বাড়ানো কমানো" />
+                <span class="play-state-hint">ভয়েস চালু</span>
+              </div>
+            </div>
           </section>
         `;
       }).join('');
+
+      document.querySelectorAll('.reel-item').forEach((item) => {
+        const vid = item.querySelector('video');
+        if (vid) bindVideoControls(item, vid);
+      });
 
       if (!profileScreen.classList.contains('active')) {
         setupAutoPlay();
@@ -801,6 +935,8 @@
     function togglePlay(videoEl) {
       const parent = videoEl.closest('.reel-item');
       if (videoEl.paused) {
+        videoEl.muted = getSavedVolume() === 0;
+        videoEl.volume = getSavedVolume();
         videoEl.play().catch(() => {});
         parent.classList.remove('paused');
       } else {
@@ -812,7 +948,11 @@
     function setupAutoPlay() {
       const items = document.querySelectorAll('.reel-item video');
       if (!('IntersectionObserver' in window)) {
-        if (items[0]) items[0].play().catch(() => {});
+        if (items[0]) {
+          items[0].volume = getSavedVolume();
+          items[0].muted = getSavedVolume() === 0;
+          items[0].play().catch(() => {});
+        }
         return;
       }
       const obs = new IntersectionObserver((entries) => {
@@ -820,8 +960,14 @@
           const vid = entry.target;
           const wrap = vid.closest('.reel-item');
           if (entry.isIntersecting && !profileScreen.classList.contains('active')) {
-            vid.play().catch(() => {});
-            wrap.classList.remove('paused');
+            const vol = getSavedVolume();
+            vid.volume = vol;
+            vid.muted = vol === 0;
+            vid.play().catch(() => {
+              vid.muted = true;
+              vid.play().catch(() => {});
+            });
+            wrap.classList.toggle('paused', vid.paused);
           } else {
             vid.pause();
           }
