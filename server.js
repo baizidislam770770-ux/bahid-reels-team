@@ -18,32 +18,50 @@ cloudinary.config({
   api_secret: process.env.CLOUDINARY_API_SECRET
 });
 
-let isDbConnected = false;
+let dbReady = false;
+let dbErrorMessage = 'MONGODB_URI সেট করা হয়নি।';
 
-if (process.env.MONGODB_URI) {
-  mongoose
-    .connect(process.env.MONGODB_URI, { serverSelectionTimeoutMS: 6000 })
-    .then(() => {
-      isDbConnected = true;
-      console.log('MongoDB connected');
-    })
-    .catch((err) => {
-      isDbConnected = false;
-      console.error('MongoDB connection error:', err.message);
+async function connectDatabase() {
+  if (!process.env.MONGODB_URI) {
+    dbReady = false;
+    dbErrorMessage = 'MONGODB_URI পরিবেশ ভেরিয়েবলে পাওয়া যায়নি।';
+    console.error(dbErrorMessage);
+    return;
+  }
+
+  try {
+    await mongoose.connect(process.env.MONGODB_URI, {
+      serverSelectionTimeoutMS: 8000
     });
+    dbReady = true;
+    dbErrorMessage = '';
+    console.log('MongoDB connected');
+  } catch (err) {
+    dbReady = false;
+    dbErrorMessage = err && err.message ? err.message : 'MongoDB সংযোগ ব্যর্থ হয়েছে।';
+    console.error('MongoDB connection error:', dbErrorMessage);
+  }
 }
 
+connectDatabase();
+
 mongoose.connection.on('connected', () => {
-  isDbConnected = true;
+  dbReady = true;
+  dbErrorMessage = '';
 });
 
 mongoose.connection.on('disconnected', () => {
-  isDbConnected = false;
+  dbReady = false;
 });
 
-const memoryUsers = [];
-const memoryVideos = [];
-const memoryMessages = [];
+function ensureDb(req, res, next) {
+  if (dbReady && mongoose.connection.readyState === 1) {
+    return next();
+  }
+  return res.status(503).json({
+    message: 'স্থায়ী ডাটাবেস (MongoDB) এই মুহূর্তে সংযুক্ত নেই। MONGODB_URI ও Network Access যাচাই করুন।'
+  });
+}
 
 function buildHandle(email, phone) {
   const source = email
@@ -112,11 +130,18 @@ function verifyToken(req, res, next) {
   }
 }
 
+app.get('/health/db', (req, res) => {
+  res.json({
+    connected: dbReady && mongoose.connection.readyState === 1,
+    error: dbErrorMessage
+  });
+});
+
 app.get('/', (req, res) => {
   res.sendFile(path.join(__dirname, 'index.html'));
 });
 
-app.post('/api/auth/signup', async (req, res) => {
+app.post('/api/auth/signup', ensureDb, async (req, res) => {
   try {
     const email = String(req.body.email || '').trim().toLowerCase();
     const phone = String(req.body.phone || '').trim();
@@ -129,110 +154,53 @@ app.post('/api/auth/signup', async (req, res) => {
       return res.status(400).json({ message: 'পাসওয়ার্ড অন্তত ৬ অক্ষরের হতে হবে।' });
     }
 
-    const canUseMongo = isDbConnected && mongoose.connection.readyState === 1;
+    const orList = [];
+    if (email) orList.push({ email });
+    if (phone) orList.push({ phone });
 
-    if (canUseMongo) {
-      const orList = [];
-      if (email) orList.push({ email });
-      if (phone) orList.push({ phone });
-
-      const exists = await User.findOne({ $or: orList });
-      if (exists) {
-        const token = jwt.sign(
-          { id: String(exists._id), username: exists.username },
-          JWT_SECRET,
-          { expiresIn: '365d' }
-        );
-        return res.status(200).json({
-          status: 'ok',
-          message: 'আগে থেকে থাকা অ্যাকাউন্টে যুক্ত হয়েছে!',
-          token,
-          user: {
-            id: String(exists._id),
-            username: exists.username,
-            email: exists.email,
-            phone: exists.phone,
-            avatarUrl: exists.avatarUrl
-          }
-        });
-      }
-
-      let username = buildHandle(email, phone);
-      if (await User.findOne({ username })) {
-        username = buildHandle(email, phone);
-      }
-
-      const created = await User.create({ username, email, phone, password });
+    const exists = await User.findOne({ $or: orList });
+    if (exists) {
       const token = jwt.sign(
-        { id: String(created._id), username: created.username },
-        JWT_SECRET,
-        { expiresIn: '365d' }
-      );
-
-      return res.status(201).json({
-        status: 'ok',
-        message: 'অ্যাকাউন্ট তৈরি হয়েছে!',
-        token,
-        user: {
-          id: String(created._id),
-          username: created.username,
-          email: created.email,
-          phone: created.phone,
-          avatarUrl: created.avatarUrl
-        }
-      });
-    }
-
-    const memExists = memoryUsers.find(
-      (u) => (email && u.email === email) || (phone && u.phone === phone)
-    );
-    if (memExists) {
-      const token = jwt.sign(
-        { id: memExists.id, username: memExists.username },
+        { id: String(exists._id), username: exists.username },
         JWT_SECRET,
         { expiresIn: '365d' }
       );
       return res.status(200).json({
         status: 'ok',
-        message: 'অ্যাকাউন্ট সক্রিয় হয়েছে!',
+        message: 'আগে থেকে থাকা ডাটাবেস অ্যাকাউন্টে যুক্ত হয়েছে!',
         token,
         user: {
-          id: memExists.id,
-          username: memExists.username,
-          email: memExists.email,
-          phone: memExists.phone,
-          avatarUrl: memExists.avatarUrl
+          id: String(exists._id),
+          username: exists.username,
+          email: exists.email,
+          phone: exists.phone,
+          avatarUrl: exists.avatarUrl
         }
       });
     }
 
-    const username = buildHandle(email, phone);
-    const memUser = {
-      id: `mem_${Date.now()}_${Math.floor(Math.random() * 1000)}`,
-      username,
-      email,
-      phone,
-      password,
-      avatarUrl: ''
-    };
-    memoryUsers.push(memUser);
+    let username = buildHandle(email, phone);
+    if (await User.findOne({ username })) {
+      username = buildHandle(email, phone);
+    }
 
+    const created = await User.create({ username, email, phone, password });
     const token = jwt.sign(
-      { id: memUser.id, username: memUser.username },
+      { id: String(created._id), username: created.username },
       JWT_SECRET,
       { expiresIn: '365d' }
     );
 
     return res.status(201).json({
       status: 'ok',
-      message: 'অ্যাকাউন্ট তৈরি হয়েছে!',
+      message: 'অ্যাকাউন্ট স্থায়ী ডাটাবেসে তৈরি হয়েছে!',
       token,
       user: {
-        id: memUser.id,
-        username: memUser.username,
-        email: memUser.email,
-        phone: memUser.phone,
-        avatarUrl: memUser.avatarUrl
+        id: String(created._id),
+        username: created.username,
+        email: created.email,
+        phone: created.phone,
+        avatarUrl: created.avatarUrl
       }
     });
   } catch (err) {
@@ -241,58 +209,25 @@ app.post('/api/auth/signup', async (req, res) => {
   }
 });
 
-app.post('/api/auth/login', async (req, res) => {
+app.post('/api/auth/login', ensureDb, async (req, res) => {
   try {
     const identifier = String(req.body.emailOrUsername || '').trim();
     const password = String(req.body.password || '');
-    const canUseMongo = isDbConnected && mongoose.connection.readyState === 1;
 
-    if (canUseMongo) {
-      const user = await User.findOne({
-        $or: [
-          { username: identifier },
-          { email: identifier.toLowerCase() },
-          { phone: identifier }
-        ]
-      });
+    const user = await User.findOne({
+      $or: [
+        { username: identifier },
+        { email: identifier.toLowerCase() },
+        { phone: identifier }
+      ]
+    });
 
-      if (!user || user.password !== password) {
-        return res.status(401).json({ message: 'তথ্য বা পাসওয়ার্ড সঠিক নয়।' });
-      }
-
-      const token = jwt.sign(
-        { id: String(user._id), username: user.username },
-        JWT_SECRET,
-        { expiresIn: '365d' }
-      );
-
-      return res.json({
-        status: 'ok',
-        message: 'লগইন সফল হয়েছে!',
-        token,
-        user: {
-          id: String(user._id),
-          username: user.username,
-          email: user.email,
-          phone: user.phone,
-          avatarUrl: user.avatarUrl
-        }
-      });
-    }
-
-    const memUser = memoryUsers.find(
-      (u) =>
-        u.username === identifier ||
-        (u.email && u.email === identifier.toLowerCase()) ||
-        (u.phone && u.phone === identifier)
-    );
-
-    if (!memUser || memUser.password !== password) {
+    if (!user || user.password !== password) {
       return res.status(401).json({ message: 'তথ্য বা পাসওয়ার্ড সঠিক নয়।' });
     }
 
     const token = jwt.sign(
-      { id: memUser.id, username: memUser.username },
+      { id: String(user._id), username: user.username },
       JWT_SECRET,
       { expiresIn: '365d' }
     );
@@ -302,11 +237,11 @@ app.post('/api/auth/login', async (req, res) => {
       message: 'লগইন সফল হয়েছে!',
       token,
       user: {
-        id: memUser.id,
-        username: memUser.username,
-        email: memUser.email,
-        phone: memUser.phone,
-        avatarUrl: memUser.avatarUrl
+        id: String(user._id),
+        username: user.username,
+        email: user.email,
+        phone: user.phone,
+        avatarUrl: user.avatarUrl
       }
     });
   } catch (err) {
@@ -315,63 +250,31 @@ app.post('/api/auth/login', async (req, res) => {
   }
 });
 
-app.get('/api/auth/me', verifyToken, async (req, res) => {
+app.get('/api/auth/me', ensureDb, verifyToken, async (req, res) => {
   try {
-    const canUseMongo = isDbConnected && mongoose.connection.readyState === 1;
-    if (canUseMongo && !String(req.user.id).startsWith('mem_')) {
-      const user = await User.findById(req.user.id).select('-password');
-      if (user) return res.json({ user });
+    const user = await User.findById(req.user.id).select('-password');
+    if (!user) {
+      return res.status(404).json({ message: 'ইউজার ডাটাবেসে পাওয়া যায়নি।' });
     }
-
-    const memUser = memoryUsers.find((u) => u.id === req.user.id);
-    if (memUser) {
-      return res.json({
-        user: {
-          id: memUser.id,
-          username: memUser.username,
-          email: memUser.email,
-          phone: memUser.phone,
-          avatarUrl: memUser.avatarUrl
-        }
-      });
-    }
-
-    return res.json({
-      user: {
-        id: String(req.user.id),
-        username: req.user.username || 'bahid_user',
-        email: '',
-        phone: '',
-        avatarUrl: ''
-      }
-    });
+    return res.json({ user });
   } catch (err) {
     console.error(err);
     return res.status(500).json({ message: 'তথ্য আনতে সমস্যা হয়েছে।' });
   }
 });
 
-app.post('/api/auth/avatar', verifyToken, async (req, res) => {
+app.post('/api/auth/avatar', ensureDb, verifyToken, async (req, res) => {
   try {
     const avatarUrl = String(req.body.avatarUrl || '').trim();
-    const canUseMongo = isDbConnected && mongoose.connection.readyState === 1;
-
-    if (canUseMongo && !String(req.user.id).startsWith('mem_')) {
-      const updated = await User.findByIdAndUpdate(
-        req.user.id,
-        { avatarUrl },
-        { new: true }
-      ).select('-password');
-      if (updated) return res.json({ status: 'ok', user: updated });
+    const updated = await User.findByIdAndUpdate(
+      req.user.id,
+      { avatarUrl },
+      { new: true }
+    ).select('-password');
+    if (!updated) {
+      return res.status(404).json({ message: 'ইউজার পাওয়া যায়নি।' });
     }
-
-    const memUser = memoryUsers.find((u) => u.id === req.user.id);
-    if (memUser) {
-      memUser.avatarUrl = avatarUrl;
-      return res.json({ status: 'ok', user: memUser });
-    }
-
-    return res.json({ status: 'ok' });
+    return res.json({ status: 'ok', user: updated });
   } catch (err) {
     console.error(err);
     return res.status(500).json({ message: 'প্রোফাইল ছবি আপডেট করা যায়নি।' });
@@ -379,30 +282,29 @@ app.post('/api/auth/avatar', verifyToken, async (req, res) => {
 });
 
 app.get('/videos', async (req, res) => {
+  if (!dbReady || mongoose.connection.readyState !== 1) {
+    return res.json([]);
+  }
   try {
-    const canUseMongo = isDbConnected && mongoose.connection.readyState === 1;
-    if (canUseMongo) {
-      const docs = await Video.find().sort({ createdAt: -1 });
-      return res.json(
-        docs.map((d) => ({
-          id: String(d._id),
-          author: d.author,
-          username: d.username,
-          caption: d.caption,
-          videoUrl: d.videoUrl,
-          likes: d.likes || 0,
-          comments: Array.isArray(d.comments) ? d.comments : []
-        }))
-      );
-    }
-    return res.json(memoryVideos);
+    const docs = await Video.find().sort({ createdAt: -1 });
+    return res.json(
+      docs.map((d) => ({
+        id: String(d._id),
+        author: d.author,
+        username: d.username,
+        caption: d.caption,
+        videoUrl: d.videoUrl,
+        likes: d.likes || 0,
+        comments: Array.isArray(d.comments) ? d.comments : []
+      }))
+    );
   } catch (err) {
     console.error(err);
     return res.status(500).json({ message: 'ভিডিও লোড করা যায়নি।' });
   }
 });
 
-app.post('/upload', verifyToken, upload.single('video'), async (req, res) => {
+app.post('/upload', ensureDb, verifyToken, upload.single('video'), async (req, res) => {
   try {
     if (!req.file) {
       return res.status(400).json({ message: 'ভিডিও ফাইল পাওয়া যায়নি।' });
@@ -417,121 +319,78 @@ app.post('/upload', verifyToken, upload.single('video'), async (req, res) => {
     });
 
     const name = req.user.username || 'bahid_reels';
-    const caption = String(req.body.caption || '').trim();
-    const canUseMongo = isDbConnected && mongoose.connection.readyState === 1;
-
-    if (canUseMongo) {
-      const created = await Video.create({
-        author: name,
-        username: name,
-        caption,
-        videoUrl: uploadResult.secure_url,
-        publicId: uploadResult.public_id || ''
-      });
-
-      return res.status(201).json({
-        status: 'ok',
-        video: {
-          id: String(created._id),
-          author: created.author,
-          username: created.username,
-          caption: created.caption,
-          videoUrl: created.videoUrl,
-          likes: created.likes,
-          comments: created.comments
-        }
-      });
-    }
-
-    const item = {
-      id: `vid_${Date.now()}`,
+    const created = await Video.create({
       author: name,
       username: name,
-      caption,
+      caption: String(req.body.caption || '').trim(),
       videoUrl: uploadResult.secure_url,
-      publicId: uploadResult.public_id || '',
-      likes: 0,
-      comments: []
-    };
-    memoryVideos.unshift(item);
-    return res.status(201).json({ status: 'ok', video: item });
+      publicId: uploadResult.public_id || ''
+    });
+
+    return res.status(201).json({
+      status: 'ok',
+      video: {
+        id: String(created._id),
+        author: created.author,
+        username: created.username,
+        caption: created.caption,
+        videoUrl: created.videoUrl,
+        likes: created.likes,
+        comments: created.comments
+      }
+    });
   } catch (err) {
     console.error(err);
     return res.status(500).json({ message: 'ভিডিও আপলোড করা যায়নি।' });
   }
 });
 
-app.post('/videos/:id/like', async (req, res) => {
+app.post('/videos/:id/like', ensureDb, async (req, res) => {
   try {
     const step = req.body.action === 'unlike' ? -1 : 1;
-    const canUseMongo = isDbConnected && mongoose.connection.readyState === 1;
-
-    if (canUseMongo && !String(req.params.id).startsWith('vid_')) {
-      const updated = await Video.findByIdAndUpdate(
-        req.params.id,
-        { $inc: { likes: step } },
-        { new: true }
-      );
-      if (!updated) return res.status(404).json({ message: 'ভিডিও পাওয়া যায়নি।' });
-      if (updated.likes < 0) {
-        updated.likes = 0;
-        await updated.save();
-      }
-      return res.json({ status: 'ok', likes: updated.likes });
+    const updated = await Video.findByIdAndUpdate(
+      req.params.id,
+      { $inc: { likes: step } },
+      { new: true }
+    );
+    if (!updated) return res.status(404).json({ message: 'ভিডিও পাওয়া যায়নি।' });
+    if (updated.likes < 0) {
+      updated.likes = 0;
+      await updated.save();
     }
-
-    const vid = memoryVideos.find((v) => v.id === req.params.id);
-    if (!vid) return res.status(404).json({ message: 'ভিডিও পাওয়া যায়নি।' });
-    vid.likes = Math.max(0, (vid.likes || 0) + step);
-    return res.json({ status: 'ok', likes: vid.likes });
+    return res.json({ status: 'ok', likes: updated.likes });
   } catch (err) {
     console.error(err);
     return res.status(500).json({ message: 'লাইক আপডেট করা যায়নি।' });
   }
 });
 
-app.post('/videos/:id/comment', async (req, res) => {
+app.post('/videos/:id/comment', ensureDb, async (req, res) => {
   try {
     const text = String(req.body.text || '').trim();
     if (!text) return res.status(400).json({ message: 'কমেন্ট লিখুন।' });
-    const canUseMongo = isDbConnected && mongoose.connection.readyState === 1;
 
-    if (canUseMongo && !String(req.params.id).startsWith('vid_')) {
-      const updated = await Video.findByIdAndUpdate(
-        req.params.id,
-        { $push: { comments: text } },
-        { new: true }
-      );
-      if (!updated) return res.status(404).json({ message: 'ভিডিও পাওয়া যায়নি।' });
-      return res.json({ status: 'ok', comments: updated.comments });
-    }
-
-    const vid = memoryVideos.find((v) => v.id === req.params.id);
-    if (!vid) return res.status(404).json({ message: 'ভিডিও পাওয়া যায়নি।' });
-    vid.comments.push(text);
-    return res.json({ status: 'ok', comments: vid.comments });
+    const updated = await Video.findByIdAndUpdate(
+      req.params.id,
+      { $push: { comments: text } },
+      { new: true }
+    );
+    if (!updated) return res.status(404).json({ message: 'ভিডিও পাওয়া যায়নি।' });
+    return res.json({ status: 'ok', comments: updated.comments });
   } catch (err) {
     console.error(err);
     return res.status(500).json({ message: 'কমেন্ট যোগ করা যায়নি।' });
   }
 });
 
-app.delete('/videos/:id', verifyToken, async (req, res) => {
+app.delete('/videos/:id', ensureDb, verifyToken, async (req, res) => {
   try {
-    const canUseMongo = isDbConnected && mongoose.connection.readyState === 1;
-    if (canUseMongo && !String(req.params.id).startsWith('vid_')) {
-      const doc = await Video.findById(req.params.id);
-      if (!doc) return res.status(404).json({ message: 'ভিডিও পাওয়া যায়নি।' });
-      if (doc.publicId) {
-        await cloudinary.uploader.destroy(doc.publicId, { resource_type: 'video' }).catch(() => {});
-      }
-      await Video.findByIdAndDelete(req.params.id);
-      return res.json({ status: 'ok', message: 'ভিডিও মুছে ফেলা হয়েছে।' });
+    const doc = await Video.findById(req.params.id);
+    if (!doc) return res.status(404).json({ message: 'ভিডিও পাওয়া যায়নি।' });
+    if (doc.publicId) {
+      await cloudinary.uploader.destroy(doc.publicId, { resource_type: 'video' }).catch(() => {});
     }
-
-    const idx = memoryVideos.findIndex((v) => v.id === req.params.id);
-    if (idx === -1) return res.status(404).json({ message: 'ভিডিও পাওয়া যায়নি।' });
-    memoryVideos.splice(idx, 1);
+    await Video.findByIdAndDelete(req.params.id);
     return res.json({ status: 'ok', message: 'ভিডিও মুছে ফেলা হয়েছে।' });
   } catch (err) {
     console.error(err);
@@ -539,16 +398,9 @@ app.delete('/videos/:id', verifyToken, async (req, res) => {
   }
 });
 
-app.get('/api/users', verifyToken, async (req, res) => {
+app.get('/api/users', ensureDb, verifyToken, async (req, res) => {
   try {
-    const canUseMongo = isDbConnected && mongoose.connection.readyState === 1;
-    if (canUseMongo) {
-      const users = await User.find({ _id: { $ne: req.user.id } }).select('_id username avatarUrl');
-      return res.json({ users });
-    }
-    const users = memoryUsers
-      .filter((u) => u.id !== req.user.id)
-      .map((u) => ({ _id: u.id, username: u.username, avatarUrl: u.avatarUrl }));
+    const users = await User.find({ _id: { $ne: req.user.id } }).select('_id username avatarUrl');
     return res.json({ users });
   } catch (err) {
     console.error(err);
@@ -556,27 +408,14 @@ app.get('/api/users', verifyToken, async (req, res) => {
   }
 });
 
-app.post('/api/messages', verifyToken, async (req, res) => {
+app.post('/api/messages', ensureDb, verifyToken, async (req, res) => {
   try {
     const receiverId = String(req.body.receiverId || '').trim();
     const text = String(req.body.text || '').trim();
     if (!receiverId || !text) {
       return res.status(400).json({ message: 'প্রাপক ও মেসেজ দিন।' });
     }
-
-    const canUseMongo = isDbConnected && mongoose.connection.readyState === 1;
-    if (canUseMongo && !String(req.user.id).startsWith('mem_')) {
-      const msg = await Message.create({ senderId: String(req.user.id), receiverId, text });
-      return res.status(201).json({ status: 'ok', message: msg });
-    }
-
-    const msg = {
-      senderId: String(req.user.id),
-      receiverId,
-      text,
-      createdAt: new Date().toISOString()
-    };
-    memoryMessages.push(msg);
+    const msg = await Message.create({ senderId: String(req.user.id), receiverId, text });
     return res.status(201).json({ status: 'ok', message: msg });
   } catch (err) {
     console.error(err);
@@ -584,27 +423,16 @@ app.post('/api/messages', verifyToken, async (req, res) => {
   }
 });
 
-app.get('/api/messages/:otherUserId', verifyToken, async (req, res) => {
+app.get('/api/messages/:otherUserId', ensureDb, verifyToken, async (req, res) => {
   try {
     const myId = String(req.user.id);
     const otherId = String(req.params.otherUserId);
-    const canUseMongo = isDbConnected && mongoose.connection.readyState === 1;
-
-    if (canUseMongo && !myId.startsWith('mem_')) {
-      const messages = await Message.find({
-        $or: [
-          { senderId: myId, receiverId: otherId },
-          { senderId: otherId, receiverId: myId }
-        ]
-      }).sort({ createdAt: 1 });
-      return res.json({ messages });
-    }
-
-    const messages = memoryMessages.filter(
-      (m) =>
-        (m.senderId === myId && m.receiverId === otherId) ||
-        (m.senderId === otherId && m.receiverId === myId)
-    );
+    const messages = await Message.find({
+      $or: [
+        { senderId: myId, receiverId: otherId },
+        { senderId: otherId, receiverId: myId }
+      ]
+    }).sort({ createdAt: 1 });
     return res.json({ messages });
   } catch (err) {
     console.error(err);
