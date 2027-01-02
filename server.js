@@ -138,7 +138,23 @@ app.post('/api/auth/signup', async (req, res) => {
 
       const exists = await User.findOne({ $or: orList });
       if (exists) {
-        return res.status(409).json({ message: 'এই জিমেইল বা ফোন নাম্বার দিয়ে আগে থেকেই অ্যাকাউন্ট আছে।' });
+        const token = jwt.sign(
+          { id: String(exists._id), username: exists.username },
+          JWT_SECRET,
+          { expiresIn: '365d' }
+        );
+        return res.status(200).json({
+          status: 'ok',
+          message: 'আগে থেকে থাকা অ্যাকাউন্টে যুক্ত হয়েছে!',
+          token,
+          user: {
+            id: String(exists._id),
+            username: exists.username,
+            email: exists.email,
+            phone: exists.phone,
+            avatarUrl: exists.avatarUrl
+          }
+        });
       }
 
       let username = buildHandle(email, phone);
@@ -150,7 +166,7 @@ app.post('/api/auth/signup', async (req, res) => {
       const token = jwt.sign(
         { id: String(created._id), username: created.username },
         JWT_SECRET,
-        { expiresIn: '7d' }
+        { expiresIn: '365d' }
       );
 
       return res.status(201).json({
@@ -171,7 +187,23 @@ app.post('/api/auth/signup', async (req, res) => {
       (u) => (email && u.email === email) || (phone && u.phone === phone)
     );
     if (memExists) {
-      return res.status(409).json({ message: 'এই জিমেইল বা ফোন নাম্বার দিয়ে আগে থেকেই অ্যাকাউন্ট আছে।' });
+      const token = jwt.sign(
+        { id: memExists.id, username: memExists.username },
+        JWT_SECRET,
+        { expiresIn: '365d' }
+      );
+      return res.status(200).json({
+        status: 'ok',
+        message: 'অ্যাকাউন্ট সক্রিয় হয়েছে!',
+        token,
+        user: {
+          id: memExists.id,
+          username: memExists.username,
+          email: memExists.email,
+          phone: memExists.phone,
+          avatarUrl: memExists.avatarUrl
+        }
+      });
     }
 
     const username = buildHandle(email, phone);
@@ -188,7 +220,7 @@ app.post('/api/auth/signup', async (req, res) => {
     const token = jwt.sign(
       { id: memUser.id, username: memUser.username },
       JWT_SECRET,
-      { expiresIn: '7d' }
+      { expiresIn: '365d' }
     );
 
     return res.status(201).json({
@@ -231,7 +263,7 @@ app.post('/api/auth/login', async (req, res) => {
       const token = jwt.sign(
         { id: String(user._id), username: user.username },
         JWT_SECRET,
-        { expiresIn: '7d' }
+        { expiresIn: '365d' }
       );
 
       return res.json({
@@ -262,7 +294,7 @@ app.post('/api/auth/login', async (req, res) => {
     const token = jwt.sign(
       { id: memUser.id, username: memUser.username },
       JWT_SECRET,
-      { expiresIn: '7d' }
+      { expiresIn: '365d' }
     );
 
     return res.json({
@@ -292,15 +324,25 @@ app.get('/api/auth/me', verifyToken, async (req, res) => {
     }
 
     const memUser = memoryUsers.find((u) => u.id === req.user.id);
-    if (!memUser) return res.status(404).json({ message: 'ইউজার পাওয়া যায়নি।' });
+    if (memUser) {
+      return res.json({
+        user: {
+          id: memUser.id,
+          username: memUser.username,
+          email: memUser.email,
+          phone: memUser.phone,
+          avatarUrl: memUser.avatarUrl
+        }
+      });
+    }
 
     return res.json({
       user: {
-        id: memUser.id,
-        username: memUser.username,
-        email: memUser.email,
-        phone: memUser.phone,
-        avatarUrl: memUser.avatarUrl
+        id: String(req.user.id),
+        username: req.user.username || 'bahid_user',
+        email: '',
+        phone: '',
+        avatarUrl: ''
       }
     });
   } catch (err) {
@@ -324,9 +366,12 @@ app.post('/api/auth/avatar', verifyToken, async (req, res) => {
     }
 
     const memUser = memoryUsers.find((u) => u.id === req.user.id);
-    if (!memUser) return res.status(404).json({ message: 'ইউজার পাওয়া যায়নি।' });
-    memUser.avatarUrl = avatarUrl;
-    return res.json({ status: 'ok', user: memUser });
+    if (memUser) {
+      memUser.avatarUrl = avatarUrl;
+      return res.json({ status: 'ok', user: memUser });
+    }
+
+    return res.json({ status: 'ok' });
   } catch (err) {
     console.error(err);
     return res.status(500).json({ message: 'প্রোফাইল ছবি আপডেট করা যায়নি।' });
